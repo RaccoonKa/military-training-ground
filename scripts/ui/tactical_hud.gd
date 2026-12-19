@@ -1,19 +1,29 @@
 class_name TacticalHud
 extends Control
 
+const MINIMAP_COMPACT_SIZE: Vector2 = Vector2(260.0, 260.0)
+const MINIMAP_EXPANDED_SIZE: Vector2 = Vector2(520.0, 520.0)
+
+signal interaction_mode_changed(mode: MinimapView.InteractionMode)
+signal show_undetected_changed(enabled: bool)
+
 @onready var mode_select_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeSelectButton
 @onready var mode_mine_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeMineButton
 @onready var mode_wire_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeWireButton
 @onready var show_undetected_check: CheckBox = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ShowUndetectedCheck
 @onready var hint_label: Label = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/HintLabel
 
-@onready var minimap_view: MinimapView = $RootMargin/MainVBox/ContentHBox/MapPanel/MinimapView
+@onready var minimap_panel: PanelContainer = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel
+@onready var minimap_toggle_button: Button = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox/MinimapToggleButton
+@onready var minimap_view: MinimapView = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapView
+
 @onready var squad_unit_list: ItemList = $RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel/SquadMargin/SquadVBox/SquadUnitList
 @onready var card_details_label: Label = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardDetailsLabel
 @onready var control_mode_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ControlModeButton
 @onready var clear_destination_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ClearDestinationButton
 
 var _battle_state: BattleState = null
+var _is_minimap_expanded: bool = false
 
 
 func _ready() -> void:
@@ -21,10 +31,12 @@ func _ready() -> void:
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
 	show_undetected_check.toggled.connect(_on_show_undetected_toggled)
+	minimap_toggle_button.pressed.connect(_on_minimap_toggle_pressed)
 	squad_unit_list.item_selected.connect(_on_squad_item_selected)
 	control_mode_button.pressed.connect(_on_control_mode_button_pressed)
 	clear_destination_button.pressed.connect(_on_clear_destination_button_pressed)
 
+	_apply_minimap_size()
 	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
 	_refresh_selected_card()
 
@@ -47,19 +59,38 @@ func bind_battle_state(state: BattleState) -> void:
 	_refresh_selected_card()
 
 
+func set_minimap_expanded(expanded: bool) -> void:
+	if _is_minimap_expanded == expanded:
+		return
+	_is_minimap_expanded = expanded
+	_apply_minimap_size()
+
+
+func is_minimap_expanded() -> bool:
+	return _is_minimap_expanded
+
+
+func _apply_minimap_size() -> void:
+	var target_size: Vector2 = MINIMAP_EXPANDED_SIZE if _is_minimap_expanded else MINIMAP_COMPACT_SIZE
+	minimap_view.custom_minimum_size = target_size
+	minimap_toggle_button.text = "Свернуть" if _is_minimap_expanded else "Развернуть"
+	minimap_view.queue_redraw()
+
+
 func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 	mode_select_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.SELECT)
 	mode_mine_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.PLACE_MINE)
 	mode_wire_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.PLACE_BARBED_WIRE)
 	minimap_view.set_interaction_mode(mode)
+	interaction_mode_changed.emit(mode)
 
 	match mode:
 		MinimapView.InteractionMode.SELECT:
-			hint_label.text = "ЛКМ — выбрать объект | ПКМ — задать точку назначения"
+			hint_label.text = "ЛКМ — выбрать | ПКМ — цель | WASD/Q/E — камера"
 		MinimapView.InteractionMode.PLACE_MINE:
-			hint_label.text = "ЛКМ по карте — установить мину (радиус 3 м)"
+			hint_label.text = "ЛКМ по полю или карте — установить мину (3 м)"
 		MinimapView.InteractionMode.PLACE_BARBED_WIRE:
-			hint_label.text = "ЛКМ по карте — установить колючую проволоку (радиус 4 м)"
+			hint_label.text = "ЛКМ по полю или карте — установить проволоку (4 м)"
 
 
 func _refresh_squad_list() -> void:
@@ -78,8 +109,9 @@ func _refresh_squad_list() -> void:
 
 	for entity: TacticalEntityData in allied_units:
 		var prefix: String = _get_short_tag(entity)
+		var short_name: String = _format_list_name(entity.display_name)
 		var mode_tag: String = "АВТО" if entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS else "РУЧН"
-		var item_text: String = "[%s] %s (%s)" % [prefix, entity.display_name, mode_tag]
+		var item_text: String = "[%s] %s (%s)" % [prefix, short_name, mode_tag]
 		var idx: int = squad_unit_list.add_item(item_text)
 		squad_unit_list.set_item_metadata(idx, entity.id)
 
@@ -101,7 +133,7 @@ func _sync_squad_list_selection() -> void:
 
 func _refresh_selected_card() -> void:
 	if _battle_state == null or _battle_state.selected_entity_id == BattleState.NO_SELECTION:
-		card_details_label.text = "Объект не выбран.\nКликните по значку на карте или выберите бойца в списке."
+		card_details_label.text = "Объект не выбран.\nКликните в 3D, на миникарте или в списке."
 		control_mode_button.visible = false
 		clear_destination_button.visible = false
 		return
@@ -113,6 +145,7 @@ func _refresh_selected_card() -> void:
 		clear_destination_button.visible = false
 		return
 
+	var can_command: bool = _is_commandable_ally(entity)
 	var lines: PackedStringArray = PackedStringArray()
 	lines.append("Название: %s (ID %d)" % [entity.display_name, entity.id])
 	lines.append("Фракция: %s" % _format_faction(entity.faction))
@@ -120,6 +153,9 @@ func _refresh_selected_card() -> void:
 
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 		lines.append("Роль: %s" % _format_soldier_role(entity.soldier_role))
+
+	if can_command:
+		lines.append("Режим: %s" % _format_control_mode(entity.control_mode))
 
 	lines.append("Позиция (X, Z): (%.1f, %.1f) м" % [entity.position_xz.x, entity.position_xz.y])
 
@@ -136,11 +172,9 @@ func _refresh_selected_card() -> void:
 
 	card_details_label.text = "\n".join(lines)
 
-	var can_command: bool = _is_commandable_ally(entity)
 	control_mode_button.visible = can_command
 	if can_command:
-		var mode_name: String = "AUTONOMOUS" if entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS else "MANUAL"
-		control_mode_button.text = "Режим: %s" % mode_name
+		control_mode_button.text = "Режим: %s" % _format_control_mode(entity.control_mode)
 
 	clear_destination_button.visible = can_command and entity.has_destination
 
@@ -153,6 +187,12 @@ func _is_commandable_ally(entity: TacticalEntityData) -> bool:
 		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
 		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
 	)
+
+
+func _format_list_name(raw_name: String) -> String:
+	var compact: String = raw_name.replace("Помощник гранатомётчика", "Пом. гранатомётчика")
+	compact = compact.replace("Командир отделения", "Командир отд.")
+	return compact
 
 
 func _get_short_tag(entity: TacticalEntityData) -> String:
@@ -173,6 +213,10 @@ func _get_short_tag(entity: TacticalEntityData) -> String:
 			return "С"
 		_:
 			return "?"
+
+
+func _format_control_mode(mode: TacticalTypes.ControlMode) -> String:
+	return "Автономный" if mode == TacticalTypes.ControlMode.AUTONOMOUS else "Ручной"
 
 
 func _format_faction(faction: TacticalTypes.Faction) -> String:
@@ -246,6 +290,11 @@ func _on_mode_wire_pressed() -> void:
 
 func _on_show_undetected_toggled(toggled_on: bool) -> void:
 	minimap_view.set_show_undetected(toggled_on)
+	show_undetected_changed.emit(toggled_on)
+
+
+func _on_minimap_toggle_pressed() -> void:
+	set_minimap_expanded(not _is_minimap_expanded)
 
 
 func _on_squad_item_selected(index: int) -> void:

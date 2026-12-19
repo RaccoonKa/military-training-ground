@@ -1,7 +1,19 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/tactical_hud.gd" id="1_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/minimap_view.tscn" id="2_minimap"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
+bg_color = Color(0.09, 0.11, 0.10, 0.84)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.36, 0.44, 0.38, 0.85)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
 
 [node name="TacticalHud" type="Control"]
 layout_mode = 3
@@ -10,6 +22,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 script = ExtResource("1_hud")
 
 [node name="RootMargin" type="MarginContainer" parent="."]
@@ -19,6 +32,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
+mouse_filter = 2
 theme_override_constants/margin_left = 10
 theme_override_constants/margin_top = 10
 theme_override_constants/margin_right = 10
@@ -26,10 +40,13 @@ theme_override_constants/margin_bottom = 10
 
 [node name="MainVBox" type="VBoxContainer" parent="RootMargin"]
 layout_mode = 2
+mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="TopToolbar" type="PanelContainer" parent="RootMargin/MainVBox"]
 layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="ToolbarHBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopToolbar"]
 layout_mode = 2
@@ -64,30 +81,79 @@ size_flags_horizontal = 3
 
 [node name="HintLabel" type="Label" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
-text = "ЛКМ — выбрать объект | ПКМ — задать точку назначения"
+text = "ЛКМ — выбрать | ПКМ — цель | WASD/Q/E — камера"
 
 [node name="ContentHBox" type="HBoxContainer" parent="RootMargin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
+mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="MapPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox"]
+[node name="LeftArea" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
+mouse_filter = 2
 
-[node name="MinimapView" parent="RootMargin/MainVBox/ContentHBox/MapPanel" instance=ExtResource("2_minimap")]
+[node name="ViewportSpacer" type="Control" parent="RootMargin/MainVBox/ContentHBox/LeftArea"]
 layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="MinimapAlignHBox" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea"]
+layout_mode = 2
+mouse_filter = 2
+
+[node name="MinimapPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="MinimapMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 6
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 6
+theme_override_constants/margin_bottom = 6
+
+[node name="MinimapVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="MinimapHeaderHBox" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox"]
+layout_mode = 2
+
+[node name="MinimapTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+text = "Тактическая карта"
+
+[node name="MinimapToggleButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox"]
+layout_mode = 2
+text = "Развернуть"
+
+[node name="MinimapView" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox" instance=ExtResource("2_minimap")]
+custom_minimum_size = Vector2(260, 260)
+layout_mode = 2
+
+[node name="MinimapRightSpacer" type="Control" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
 
 [node name="SidePanel" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox"]
-custom_minimum_size = Vector2(330, 0)
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 2
 size_flags_vertical = 3
+mouse_filter = 2
 theme_override_constants/separation = 8
 
 [node name="SquadPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
 layout_mode = 2
 size_flags_vertical = 3
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="SquadMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel"]
 layout_mode = 2
@@ -111,6 +177,8 @@ size_flags_vertical = 3
 [node name="CardPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
 layout_mode = 2
 size_flags_vertical = 3
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 
 [node name="CardMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel"]
 layout_mode = 2
@@ -140,7 +208,7 @@ theme_override_constants/separation = 6
 [node name="ControlModeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "Режим: MANUAL"
+text = "Режим: Ручной"
 
 [node name="ClearDestinationButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
 layout_mode = 2
