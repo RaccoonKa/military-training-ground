@@ -1,0 +1,280 @@
+[gd_resource type="Resource" script_class="ScenarioData" load_steps=21 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scenario_data.gd" id="1_scenario"]
+[ext_resource type="Script" path="res://scripts/data/tactical_entity_data.gd" id="2_entity"]
+
+[sub_resource type="Resource" id="Resource_trench"]
+script = ExtResource("2_entity")
+id = 1
+display_name = "Окоп отделения"
+faction = 0
+entity_type = 3
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(50, 64)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_squad_leader"]
+script = ExtResource("2_entity")
+id = 2
+display_name = "Командир отделения"
+faction = 0
+entity_type = 0
+soldier_role = 1
+control_mode = 0
+position_xz = Vector2(51, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_grenadier"]
+script = ExtResource("2_entity")
+id = 3
+display_name = "Гранатомётчик"
+faction = 0
+entity_type = 0
+soldier_role = 2
+control_mode = 0
+position_xz = Vector2(41, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_grenadier_assistant"]
+script = ExtResource("2_entity")
+id = 4
+display_name = "Помощник гранатомётчика"
+faction = 0
+entity_type = 0
+soldier_role = 3
+control_mode = 0
+position_xz = Vector2(46, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_machine_gunner"]
+script = ExtResource("2_entity")
+id = 5
+display_name = "Пулемётчик"
+faction = 0
+entity_type = 0
+soldier_role = 4
+control_mode = 0
+position_xz = Vector2(56, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_rifleman_1"]
+script = ExtResource("2_entity")
+id = 6
+display_name = "Стрелок 1"
+faction = 0
+entity_type = 0
+soldier_role = 5
+control_mode = 0
+position_xz = Vector2(36, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_rifleman_2"]
+script = ExtResource("2_entity")
+id = 7
+display_name = "Стрелок 2"
+faction = 0
+entity_type = 0
+soldier_role = 5
+control_mode = 0
+position_xz = Vector2(61, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_rifleman_3"]
+script = ExtResource("2_entity")
+id = 8
+display_name = "Стрелок 3"
+faction = 0
+entity_type = 0
+soldier_role = 5
+control_mode = 0
+position_xz = Vector2(66, 62)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_btr"]
+script = ExtResource("2_entity")
+id = 10
+display_name = "БТР-82А"
+faction = 0
+entity_type = 1
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(32, 82)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_bmp"]
+script = ExtResource("2_entity")
+id = 11
+display_name = "БМП-2"
+faction = 0
+entity_type = 2
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(68, 84)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_wire_left"]
+script = ExtResource("2_entity")
+id = 20
+display_name = "Колючая проволока (левый фланг)"
+faction = 0
+entity_type = 4
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(38, 48)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 4.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_wire_right"]
+script = ExtResource("2_entity")
+id = 21
+display_name = "Колючая проволока (правый фланг)"
+faction = 0
+entity_type = 4
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(62, 48)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 4.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_mine_1"]
+script = ExtResource("2_entity")
+id = 22
+display_name = "Мина 1"
+faction = 0
+entity_type = 5
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(34, 40)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 3.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_mine_2"]
+script = ExtResource("2_entity")
+id = 23
+display_name = "Мина 2"
+faction = 0
+entity_type = 5
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(50, 38)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 3.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_mine_3"]
+script = ExtResource("2_entity")
+id = 24
+display_name = "Мина 3"
+faction = 0
+entity_type = 5
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(66, 40)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 3.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_enemy_1"]
+script = ExtResource("2_entity")
+id = 30
+display_name = "Противник 1"
+faction = 1
+entity_type = 0
+soldier_role = 5
+control_mode = 1
+position_xz = Vector2(40, 20)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_enemy_2"]
+script = ExtResource("2_entity")
+id = 31
+display_name = "Противник 2"
+faction = 1
+entity_type = 0
+soldier_role = 4
+control_mode = 1
+position_xz = Vector2(58, 18)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[sub_resource type="Resource" id="Resource_enemy_3"]
+script = ExtResource("2_entity")
+id = 32
+display_name = "Противник 3"
+faction = 1
+entity_type = 0
+soldier_role = 5
+control_mode = 1
+position_xz = Vector2(72, 24)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = false
+effect_radius = 0.0
+is_active = true
+
+[resource]
+script = ExtResource("1_scenario")
+scenario_name = "Оборона отделения в окопе (тест)"
+map_size_xz = Vector2(100, 100)
+entities = Array[ExtResource("2_entity")]([SubResource("Resource_trench"), SubResource("Resource_squad_leader"), SubResource("Resource_grenadier"), SubResource("Resource_grenadier_assistant"), SubResource("Resource_machine_gunner"), SubResource("Resource_rifleman_1"), SubResource("Resource_rifleman_2"), SubResource("Resource_rifleman_3"), SubResource("Resource_btr"), SubResource("Resource_bmp"), SubResource("Resource_wire_left"), SubResource("Resource_wire_right"), SubResource("Resource_mine_1"), SubResource("Resource_mine_2"), SubResource("Resource_mine_3"), SubResource("Resource_enemy_1"), SubResource("Resource_enemy_2"), SubResource("Resource_enemy_3")])
