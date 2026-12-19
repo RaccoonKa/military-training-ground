@@ -136,6 +136,17 @@ func set_destination(entity_id: int, target_xz: Vector2) -> bool:
 	return true
 
 
+func clear_destination(entity_id: int) -> bool:
+	var entity: TacticalEntityData = get_entity(entity_id)
+	if entity == null:
+		return false
+
+	if entity.has_destination:
+		entity.clear_destination()
+		entity_updated.emit(entity)
+	return true
+
+
 func move_entity(entity_id: int, new_position_xz: Vector2) -> bool:
 	var entity: TacticalEntityData = get_entity(entity_id)
 	if entity == null:
