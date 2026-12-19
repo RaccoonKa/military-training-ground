@@ -1,0 +1,97 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_earth"]
+albedo_color = Color(0.40, 0.33, 0.23, 1)
+roughness = 0.95
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_floor"]
+albedo_color = Color(0.24, 0.20, 0.14, 1)
+roughness = 0.98
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
+albedo_color = Color(0.32, 0.24, 0.16, 1)
+roughness = 0.9
+
+[sub_resource type="BoxMesh" id="BoxMesh_floor"]
+material = SubResource("StandardMaterial3D_floor")
+size = Vector3(36.0, 0.08, 3.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_front_berm"]
+material = SubResource("StandardMaterial3D_earth")
+size = Vector3(37.8, 1.05, 1.1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_rear_berm"]
+material = SubResource("StandardMaterial3D_earth")
+size = Vector3(37.8, 0.85, 0.9)
+
+[sub_resource type="BoxMesh" id="BoxMesh_side_wall"]
+material = SubResource("StandardMaterial3D_earth")
+size = Vector3(1.0, 0.95, 4.6)
+
+[sub_resource type="BoxMesh" id="BoxMesh_revetment"]
+material = SubResource("StandardMaterial3D_wood")
+size = Vector3(36.0, 0.82, 0.12)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hit"]
+size = Vector3(37.8, 1.1, 1.4)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sel"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.4, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_sel"]
+material = SubResource("StandardMaterial3D_sel")
+inner_radius = 0.97
+outer_radius = 1.0
+rings = 48
+ring_segments = 8
+
+[node name="Trench" type="Node3D"]
+script = ExtResource("1_view")
+collision_layer_when_visible = 4
+
+[node name="VisualRoot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+
+[node name="FloorMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.04, 0)
+mesh = SubResource("BoxMesh_floor")
+
+[node name="FrontBerm" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.525, -2.25)
+mesh = SubResource("BoxMesh_front_berm")
+
+[node name="RearBerm" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.425, 2.15)
+mesh = SubResource("BoxMesh_rear_berm")
+
+[node name="LeftWall" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -18.4, 0.475, 0)
+mesh = SubResource("BoxMesh_side_wall")
+
+[node name="RightWall" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18.4, 0.475, 0)
+mesh = SubResource("BoxMesh_side_wall")
+
+[node name="FrontRevetment" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, -1.68)
+mesh = SubResource("BoxMesh_revetment")
+
+[node name="RearRevetment" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 1.68)
+mesh = SubResource("BoxMesh_revetment")
+
+[node name="HitArea" type="Area3D" parent="."]
+collision_layer = 4
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.55, 0.15)
+shape = SubResource("BoxShape3D_hit")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(19.5, 0, 0, 0, 1, 0, 0, 0, 3.2, 0, 0.1, -2)
+visible = false
+mesh = SubResource("TorusMesh_sel")

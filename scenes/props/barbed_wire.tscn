@@ -1,0 +1,111 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_post"]
+albedo_color = Color(0.45, 0.36, 0.25, 1)
+roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wire"]
+albedo_color = Color(0.68, 0.70, 0.66, 1)
+metallic = 0.4
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_post"]
+material = SubResource("StandardMaterial3D_post")
+top_radius = 0.05
+bottom_radius = 0.05
+height = 1.2
+radial_segments = 8
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wire"]
+material = SubResource("StandardMaterial3D_wire")
+top_radius = 0.025
+bottom_radius = 0.025
+height = 6.2
+radial_segments = 6
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hit"]
+size = Vector3(6.6, 1.3, 1.8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sel"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.4, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_sel"]
+material = SubResource("StandardMaterial3D_sel")
+inner_radius = 0.95
+outer_radius = 1.0
+rings = 32
+ring_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_radius"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.9, 0.78, 0.35, 0.55)
+
+[sub_resource type="TorusMesh" id="TorusMesh_radius"]
+material = SubResource("StandardMaterial3D_radius")
+inner_radius = 0.97
+outer_radius = 1.0
+rings = 36
+ring_segments = 6
+
+[node name="BarbedWire" type="Node3D"]
+script = ExtResource("1_view")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="PostL1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, -2.6, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostL2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, -2.6, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostC1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, 0, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostC2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 0, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostR1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, -0.5, 0, 0.5, 0.866025, 2.6, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="PostR2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 0.866025, 0.5, 0, -0.5, 0.866025, 2.6, 0.48, 0)
+mesh = SubResource("CylinderMesh_post")
+
+[node name="WireTop" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.78, 0)
+mesh = SubResource("CylinderMesh_wire")
+
+[node name="WireMidFront" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.46, -0.22)
+mesh = SubResource("CylinderMesh_wire")
+
+[node name="WireMidBack" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 0.46, 0.22)
+mesh = SubResource("CylinderMesh_wire")
+
+[node name="HitArea" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
+shape = SubResource("BoxShape3D_hit")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(3.6, 0, 0, 0, 1, 0, 0, 0, 1.3, 0, 0.08, 0)
+visible = false
+mesh = SubResource("TorusMesh_sel")
+
+[node name="EffectRadiusRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+visible = false
+mesh = SubResource("TorusMesh_radius")

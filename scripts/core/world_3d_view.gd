@@ -1,0 +1,427 @@
+class_name World3DView
+extends Node3D
+
+const LAYER_GROUND: int = 1
+const LAYER_UNITS: int = 2
+const LAYER_TRENCHES: int = 4
+const RAY_LENGTH: float = 500.0
+const GRID_STEP_METERS: float = 10.0
+
+const SCENE_SOLDIER: PackedScene = preload("res://scenes/units/soldier.tscn")
+const SCENE_BTR: PackedScene = preload("res://scenes/units/btr.tscn")
+const SCENE_BMP: PackedScene = preload("res://scenes/units/bmp.tscn")
+const SCENE_TRENCH: PackedScene = preload("res://scenes/props/trench.tscn")
+const SCENE_BARBED_WIRE: PackedScene = preload("res://scenes/props/barbed_wire.tscn")
+const SCENE_MINE: PackedScene = preload("res://scenes/props/mine.tscn")
+
+@onready var ground_mesh_instance: MeshInstance3D = $Ground/GroundMesh
+@onready var ground_collision: CollisionShape3D = $Ground/GroundCollision
+@onready var grid_lines_instance: MeshInstance3D = $Ground/GridLines
+@onready var entities_root: Node3D = $EntitiesRoot
+@onready var destinations_mesh_instance: MeshInstance3D = $DestinationsMesh
+@onready var rts_camera: RtsCamera = $RtsCamera
+
+var show_undetected: bool = false
+var interaction_mode: MinimapView.InteractionMode = MinimapView.InteractionMode.SELECT
+
+var _battle_state: BattleState = null
+var _entity_views: Dictionary[int, TacticalEntityView3D] = {}
+var _placed_mine_index: int = 1
+var _placed_wire_index: int = 1
+
+
+func _ready() -> void:
+	_rebuild_ground(Vector2(100.0, 100.0))
+
+
+func bind_battle_state(state: BattleState) -> void:
+	if _battle_state != null:
+		_disconnect_battle_state(_battle_state)
+
+	_battle_state = state
+	if _battle_state != null:
+		_battle_state.scenario_loaded.connect(_on_scenario_loaded)
+		_battle_state.entity_added.connect(_on_entity_added)
+		_battle_state.entity_updated.connect(_on_entity_updated)
+		_battle_state.entity_removed.connect(_on_entity_removed)
+		_battle_state.selection_changed.connect(_on_selection_changed)
+
+	_rebuild_all_entities()
+
+
+func set_show_undetected(enabled: bool) -> void:
+	if show_undetected == enabled:
+		return
+	show_undetected = enabled
+	_refresh_all_entity_views()
+	_rebuild_destinations_mesh()
+
+
+func set_interaction_mode(mode: MinimapView.InteractionMode) -> void:
+	if interaction_mode == mode:
+		return
+	interaction_mode = mode
+	_refresh_all_entity_views()
+
+
+func get_entity_view(entity_id: int) -> TacticalEntityView3D:
+	return _entity_views.get(entity_id, null)
+
+
+func get_entity_view_count() -> int:
+	return _entity_views.size()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _battle_state == null:
+		return
+	if not (event is InputEventMouseButton):
+		return
+
+	var mouse_event: InputEventMouseButton = event as InputEventMouseButton
+	if not mouse_event.pressed:
+		return
+
+	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
+		_handle_left_click(mouse_event.position)
+	elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
+		_handle_right_click(mouse_event.position)
+
+
+func _handle_left_click(screen_pos: Vector2) -> void:
+	if interaction_mode == MinimapView.InteractionMode.SELECT:
+		var hit_id: int = _raycast_entity_id(screen_pos)
+		if hit_id != BattleState.NO_SELECTION:
+			_battle_state.select_entity(hit_id)
+		else:
+			var ground_hit: Dictionary = _raycast_ground(screen_pos)
+			if not ground_hit.is_empty():
+				_battle_state.clear_selection()
+		return
+
+	var ground_hit: Dictionary = _raycast_ground(screen_pos)
+	if ground_hit.is_empty():
+		return
+
+	var hit_point: Vector3 = ground_hit["position"] as Vector3
+	var map_size: Vector2 = _get_map_size_xz()
+	var world_pos: Vector2 = Vector2(hit_point.x, hit_point.z).clamp(Vector2.ZERO, map_size)
+
+	var entity: TacticalEntityData = TacticalEntityData.new()
+	entity.faction = TacticalTypes.Faction.ALLY
+	entity.soldier_role = TacticalTypes.SoldierRole.NONE
+	entity.control_mode = TacticalTypes.ControlMode.MANUAL
+	entity.position_xz = world_pos
+	entity.is_detected = true
+	entity.is_active = true
+
+	if interaction_mode == MinimapView.InteractionMode.PLACE_MINE:
+		entity.entity_type = TacticalTypes.EntityType.MINE
+		entity.effect_radius = MinimapView.MINE_EFFECT_RADIUS
+		entity.display_name = "Мина 3D (уст. %d)" % _placed_mine_index
+		_placed_mine_index += 1
+	elif interaction_mode == MinimapView.InteractionMode.PLACE_BARBED_WIRE:
+		entity.entity_type = TacticalTypes.EntityType.BARBED_WIRE
+		entity.effect_radius = MinimapView.BARBED_WIRE_EFFECT_RADIUS
+		entity.display_name = "Проволока 3D (уст. %d)" % _placed_wire_index
+		_placed_wire_index += 1
+
+	_battle_state.add_entity(entity)
+
+
+func _handle_right_click(screen_pos: Vector2) -> void:
+	if interaction_mode != MinimapView.InteractionMode.SELECT:
+		return
+
+	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
+	if selected == null or not _is_commandable_ally(selected):
+		return
+
+	var ground_hit: Dictionary = _raycast_ground(screen_pos)
+	if ground_hit.is_empty():
+		return
+
+	var hit_point: Vector3 = ground_hit["position"] as Vector3
+	var map_size: Vector2 = _get_map_size_xz()
+	var target_xz: Vector2 = Vector2(hit_point.x, hit_point.z).clamp(Vector2.ZERO, map_size)
+	_battle_state.set_destination(selected.id, target_xz)
+
+
+func _raycast_entity_id(screen_pos: Vector2) -> int:
+	var cam: Camera3D = rts_camera.get_camera()
+	if cam == null:
+		return BattleState.NO_SELECTION
+
+	var ray_origin: Vector3 = cam.project_ray_origin(screen_pos)
+	var ray_end: Vector3 = ray_origin + cam.project_ray_normal(screen_pos) * RAY_LENGTH
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+
+	# Priority 1: Soldiers, vehicles, mines, barbed wire (layer 2)
+	var unit_hit: Dictionary = _raycast_areas(space_state, ray_origin, ray_end, LAYER_UNITS)
+	if not unit_hit.is_empty():
+		return _extract_entity_id(unit_hit)
+
+	# Priority 2: Trenches (layer 4) so soldiers inside trenches are never blocked
+	var trench_hit: Dictionary = _raycast_areas(space_state, ray_origin, ray_end, LAYER_TRENCHES)
+	if not trench_hit.is_empty():
+		return _extract_entity_id(trench_hit)
+
+	return BattleState.NO_SELECTION
+
+
+func _raycast_areas(
+	space_state: PhysicsDirectSpaceState3D,
+	ray_origin: Vector3,
+	ray_end: Vector3,
+	mask: int
+) -> Dictionary:
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ray_origin, ray_end, mask)
+	query.collide_with_areas = true
+	query.collide_with_bodies = false
+	return space_state.intersect_ray(query)
+
+
+func _raycast_ground(screen_pos: Vector2) -> Dictionary:
+	var cam: Camera3D = rts_camera.get_camera()
+	if cam == null:
+		return {}
+
+	var ray_origin: Vector3 = cam.project_ray_origin(screen_pos)
+	var ray_end: Vector3 = ray_origin + cam.project_ray_normal(screen_pos) * RAY_LENGTH
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+	var query: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.create(ray_origin, ray_end, LAYER_GROUND)
+	query.collide_with_areas = false
+	query.collide_with_bodies = true
+	return space_state.intersect_ray(query)
+
+
+func _extract_entity_id(hit_result: Dictionary) -> int:
+	var collider: Object = hit_result.get("collider", null) as Object
+	if collider == null:
+		return BattleState.NO_SELECTION
+	if collider.has_meta("entity_id"):
+		return int(collider.get_meta("entity_id"))
+	if collider is Node:
+		var parent_node: Node = (collider as Node).get_parent()
+		if parent_node is TacticalEntityView3D:
+			return (parent_node as TacticalEntityView3D).entity_id
+	return BattleState.NO_SELECTION
+
+
+func _rebuild_all_entities() -> void:
+	for view: TacticalEntityView3D in _entity_views.values():
+		if is_instance_valid(view):
+			view.queue_free()
+	_entity_views.clear()
+
+	if _battle_state == null:
+		_rebuild_destinations_mesh()
+		return
+
+	var map_size: Vector2 = _get_map_size_xz()
+	_rebuild_ground(map_size)
+	rts_camera.set_map_bounds(map_size)
+
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		_spawn_entity_view(entity)
+
+	_rebuild_destinations_mesh()
+
+
+func _spawn_entity_view(entity: TacticalEntityData) -> void:
+	if entity == null:
+		return
+	if _entity_views.has(entity.id):
+		_update_single_view(entity)
+		return
+
+	var prefab: PackedScene = _get_prefab_for_type(entity.entity_type)
+	if prefab == null:
+		return
+
+	var view: TacticalEntityView3D = prefab.instantiate() as TacticalEntityView3D
+	if view == null:
+		return
+
+	view.name = "Entity_%d" % entity.id
+	entities_root.add_child(view)
+	_entity_views[entity.id] = view
+	_update_single_view(entity)
+
+
+func _update_single_view(entity: TacticalEntityData) -> void:
+	var view: TacticalEntityView3D = _entity_views.get(entity.id, null)
+	if view == null or not is_instance_valid(view):
+		return
+
+	var is_selected: bool = _battle_state != null and _battle_state.selected_entity_id == entity.id
+	var show_radius: bool = _should_show_effect_radii()
+	view.apply_data(entity, is_selected, show_undetected, show_radius)
+
+
+func _refresh_all_entity_views() -> void:
+	if _battle_state == null:
+		return
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		_update_single_view(entity)
+
+
+func _rebuild_ground(map_size: Vector2) -> void:
+	var center: Vector3 = Vector3(map_size.x * 0.5, 0.0, map_size.y * 0.5)
+
+	var plane: PlaneMesh = ground_mesh_instance.mesh as PlaneMesh
+	if plane != null:
+		plane.size = map_size
+	ground_mesh_instance.position = center
+
+	var box_shape: BoxShape3D = ground_collision.shape as BoxShape3D
+	if box_shape != null:
+		box_shape.size = Vector3(map_size.x, 0.2, map_size.y)
+	ground_collision.position = Vector3(center.x, -0.1, center.z)
+
+	_rebuild_grid_lines(map_size)
+
+
+func _rebuild_grid_lines(map_size: Vector2) -> void:
+	var vertices: PackedVector3Array = PackedVector3Array()
+	var y: float = 0.02
+
+	var x: float = 0.0
+	while x <= map_size.x + 0.001:
+		vertices.append(Vector3(x, y, 0.0))
+		vertices.append(Vector3(x, y, map_size.y))
+		x += GRID_STEP_METERS
+
+	var z: float = 0.0
+	while z <= map_size.y + 0.001:
+		vertices.append(Vector3(0.0, y, z))
+		vertices.append(Vector3(map_size.x, y, z))
+		z += GRID_STEP_METERS
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+	grid_lines_instance.mesh = mesh
+
+
+func _rebuild_destinations_mesh() -> void:
+	if _battle_state == null:
+		destinations_mesh_instance.mesh = null
+		return
+
+	var vertices: PackedVector3Array = PackedVector3Array()
+	var y: float = 0.16
+	var marker_size: float = 0.85
+
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		if not entity.has_destination:
+			continue
+		if entity.faction == TacticalTypes.Faction.ENEMY and not entity.is_detected and not show_undetected:
+			continue
+
+		var start_pos: Vector3 = Vector3(entity.position_xz.x, y, entity.position_xz.y)
+		var end_pos: Vector3 = Vector3(entity.destination_xz.x, y, entity.destination_xz.y)
+		vertices.append(start_pos)
+		vertices.append(end_pos)
+
+		# Ground cross marker at destination
+		vertices.append(end_pos + Vector3(-marker_size, 0.0, -marker_size))
+		vertices.append(end_pos + Vector3(marker_size, 0.0, marker_size))
+		vertices.append(end_pos + Vector3(-marker_size, 0.0, marker_size))
+		vertices.append(end_pos + Vector3(marker_size, 0.0, -marker_size))
+
+	if vertices.is_empty():
+		destinations_mesh_instance.mesh = null
+		return
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+
+	var mesh: ArrayMesh = ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_LINES, arrays)
+	destinations_mesh_instance.mesh = mesh
+
+
+func _get_prefab_for_type(entity_type: TacticalTypes.EntityType) -> PackedScene:
+	match entity_type:
+		TacticalTypes.EntityType.SOLDIER:
+			return SCENE_SOLDIER
+		TacticalTypes.EntityType.VEHICLE_BTR:
+			return SCENE_BTR
+		TacticalTypes.EntityType.VEHICLE_BMP:
+			return SCENE_BMP
+		TacticalTypes.EntityType.TRENCH:
+			return SCENE_TRENCH
+		TacticalTypes.EntityType.BARBED_WIRE:
+			return SCENE_BARBED_WIRE
+		TacticalTypes.EntityType.MINE:
+			return SCENE_MINE
+		_:
+			return null
+
+
+func _should_show_effect_radii() -> bool:
+	return (
+		interaction_mode == MinimapView.InteractionMode.PLACE_MINE
+		or interaction_mode == MinimapView.InteractionMode.PLACE_BARBED_WIRE
+	)
+
+
+func _is_commandable_ally(entity: TacticalEntityData) -> bool:
+	if entity.faction != TacticalTypes.Faction.ALLY:
+		return false
+	return (
+		entity.entity_type == TacticalTypes.EntityType.SOLDIER
+		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
+		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+	)
+
+
+func _get_map_size_xz() -> Vector2:
+	if _battle_state != null and _battle_state.map_size_xz.x > 0.0 and _battle_state.map_size_xz.y > 0.0:
+		return _battle_state.map_size_xz
+	return Vector2(100.0, 100.0)
+
+
+func _disconnect_battle_state(state: BattleState) -> void:
+	if state.scenario_loaded.is_connected(_on_scenario_loaded):
+		state.scenario_loaded.disconnect(_on_scenario_loaded)
+	if state.entity_added.is_connected(_on_entity_added):
+		state.entity_added.disconnect(_on_entity_added)
+	if state.entity_updated.is_connected(_on_entity_updated):
+		state.entity_updated.disconnect(_on_entity_updated)
+	if state.entity_removed.is_connected(_on_entity_removed):
+		state.entity_removed.disconnect(_on_entity_removed)
+	if state.selection_changed.is_connected(_on_selection_changed):
+		state.selection_changed.disconnect(_on_selection_changed)
+
+
+func _on_scenario_loaded() -> void:
+	_rebuild_all_entities()
+
+
+func _on_entity_added(entity: TacticalEntityData) -> void:
+	_spawn_entity_view(entity)
+	_rebuild_destinations_mesh()
+
+
+func _on_entity_updated(entity: TacticalEntityData) -> void:
+	_update_single_view(entity)
+	_rebuild_destinations_mesh()
+
+
+func _on_entity_removed(entity_id: int) -> void:
+	var view: TacticalEntityView3D = _entity_views.get(entity_id, null)
+	if view != null:
+		_entity_views.erase(entity_id)
+		if is_instance_valid(view):
+			view.queue_free()
+	_rebuild_destinations_mesh()
+
+
+func _on_selection_changed(_selected_id: int) -> void:
+	_refresh_all_entity_views()

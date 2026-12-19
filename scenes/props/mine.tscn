@@ -1,0 +1,83 @@
+[gd_scene load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_body"]
+albedo_color = Color(0.28, 0.30, 0.24, 1)
+roughness = 0.85
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_cap"]
+albedo_color = Color(0.86, 0.72, 0.28, 1)
+roughness = 0.6
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_disc"]
+material = SubResource("StandardMaterial3D_body")
+top_radius = 0.38
+bottom_radius = 0.40
+height = 0.14
+radial_segments = 16
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_cap"]
+material = SubResource("StandardMaterial3D_cap")
+top_radius = 0.12
+bottom_radius = 0.14
+height = 0.06
+radial_segments = 12
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_hit"]
+height = 0.55
+radius = 0.82
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sel"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.4, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_sel"]
+material = SubResource("StandardMaterial3D_sel")
+inner_radius = 0.62
+outer_radius = 0.76
+rings = 24
+ring_segments = 8
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_radius"]
+transparency = 1
+shading_mode = 0
+albedo_color = Color(0.92, 0.76, 0.32, 0.55)
+
+[sub_resource type="TorusMesh" id="TorusMesh_radius"]
+material = SubResource("StandardMaterial3D_radius")
+inner_radius = 0.96
+outer_radius = 1.0
+rings = 36
+ring_segments = 6
+
+[node name="Mine" type="Node3D"]
+script = ExtResource("1_view")
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="DiscMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.07, 0)
+mesh = SubResource("CylinderMesh_disc")
+
+[node name="CapMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 0)
+mesh = SubResource("CylinderMesh_cap")
+
+[node name="HitArea" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.28, 0)
+shape = SubResource("CylinderShape3D_hit")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+visible = false
+mesh = SubResource("TorusMesh_sel")
+
+[node name="EffectRadiusRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+visible = false
+mesh = SubResource("TorusMesh_radius")
