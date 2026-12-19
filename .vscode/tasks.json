@@ -1,0 +1,30 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "Godot: Run Project",
+            "type": "shell",
+            "command": "${config:godotTools.editorPath.godot4}",
+            "args": [
+                "--path",
+                "${workspaceFolder}"
+            ],
+            "group": {
+                "kind": "build",
+                "isDefault": true
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Godot: Open Editor",
+            "type": "shell",
+            "command": "${config:godotTools.editorPath.godot4}",
+            "args": [
+                "-e",
+                "--path",
+                "${workspaceFolder}"
+            ],
+            "problemMatcher": []
+        }
+    ]
+}

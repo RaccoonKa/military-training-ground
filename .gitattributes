@@ -1,0 +1,18 @@
+* text=auto eol=lf
+
+*.gd text
+*.tscn text
+*.tres text
+*.godot text
+*.cfg text
+*.json text
+*.md text
+*.svg text
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.glb binary
+*.gltf text
+*.wav binary
+*.ogg binary

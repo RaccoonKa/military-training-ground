@@ -1,0 +1,16 @@
+{
+    "godotTools.lsp.serverPort": 6005,
+    "godotTools.editorPath.godot4": "/home/raccoonka/.local/share/godot/Godot_v4.8-stable_linux.x86_64",
+    "files.exclude": {
+        "**/.godot": true,
+        "**/*.uid": false
+    },
+    "search.exclude": {
+        "**/.godot": true
+    },
+    "files.eol": "\n",
+    "[gdscript]": {
+        "editor.insertSpaces": false,
+        "editor.tabSize": 4
+    }
+}
