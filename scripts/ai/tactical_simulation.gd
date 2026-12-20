@@ -17,16 +17,16 @@ const ARRIVAL_THRESHOLD: float = 0.3
 const WIRE_SLOW_SOLDIER: float = 0.35
 const WIRE_SLOW_VEHICLE: float = 0.85
 
-const DETECT_RADIUS_SOLDIER: float = 46.0
-const DETECT_RADIUS_VEHICLE: float = 60.0
+const DETECT_RADIUS_SOLDIER: float = 56.0
+const DETECT_RADIUS_VEHICLE: float = 74.0
 
 const ALLY_PATROL_OFFSET_X: float = 0.75
 const ALLY_PATROL_SPEED_FACTOR: float = 0.35
 const ALLY_HOME_RETURN_THRESHOLD: float = 2.0
-const ALLY_WATCH_RADIUS: float = 56.0
-const ENEMY_DEFAULT_TRENCH_X: float = 90.0
-const ENEMY_DEFAULT_TRENCH_Z: float = 112.0
-const ENEMY_TRENCH_HALF_SPAN_X: float = 34.0
+const ALLY_WATCH_RADIUS: float = 68.0
+const ENEMY_DEFAULT_TRENCH_X: float = 130.0
+const ENEMY_DEFAULT_TRENCH_Z: float = 158.0
+const ENEMY_TRENCH_HALF_SPAN_X: float = 40.0
 
 signal running_changed(running: bool)
 signal event_logged(message: String)

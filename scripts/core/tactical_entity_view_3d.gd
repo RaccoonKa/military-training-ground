@@ -125,7 +125,8 @@ func apply_data(
 	entity: TacticalEntityData,
 	is_selected: bool,
 	show_undetected: bool,
-	show_effect_radius: bool
+	show_effect_radius: bool,
+	surface_y: float = 0.0
 ) -> void:
 	if entity == null:
 		return
@@ -134,7 +135,8 @@ func apply_data(
 	var had_prev_pos: bool = _has_last_position
 
 	entity_id = entity.id
-	position = Vector3(entity.position_xz.x, 0.0, entity.position_xz.y)
+	var entity_y: float = 0.0 if entity.entity_type == TacticalTypes.EntityType.TRENCH else surface_y
+	position = Vector3(entity.position_xz.x, entity_y, entity.position_xz.y)
 	_last_position_xz = entity.position_xz
 	_has_last_position = true
 

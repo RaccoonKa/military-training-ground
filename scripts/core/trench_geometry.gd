@@ -1,35 +1,45 @@
 class_name TrenchGeometry
 extends RefCounted
 
-const CHANNEL_HALF_WIDTH: float = 1.15
+const CHANNEL_HALF_WIDTH: float = 1.20
 const WALL_THICKNESS: float = 0.26
-const WALL_HEIGHT: float = 1.28
-const BERM_TOP_WIDTH: float = 0.55
-const BERM_SLOPE_WIDTH: float = 0.75
+const TRENCH_FLOOR_Y: float = -1.15
+const WALL_TOP_Y: float = 0.14
+const BERM_TOP_WIDTH: float = 0.85
+const BERM_SLOPE_WIDTH: float = 1.65
 const MIN_MITER_DENOM: float = 0.42
 
 
 static func get_centerline_points() -> PackedVector2Array:
 	return PackedVector2Array([
-		Vector2(-44.0, 5.2),
-		Vector2(-39.5, 2.2),
-		Vector2(-36.0, -3.8),
-		Vector2(-27.0, -3.8),
-		Vector2(-29.0, 3.6),
-		Vector2(-18.5, 4.2),
-		Vector2(-15.0, -4.4),
-		Vector2(-4.0, -3.0),
-		Vector2(-2.0, 4.0),
-		Vector2(5.5, 4.0),
-		Vector2(7.5, -5.0),
-		Vector2(18.5, -4.4),
-		Vector2(16.5, 3.8),
-		Vector2(26.5, 3.6),
-		Vector2(30.5, -3.4),
-		Vector2(41.5, -2.0),
-		Vector2(44.5, 4.8),
-		Vector2(49.0, 6.6),
+		Vector2(-48.0, 5.6),
+		Vector2(-42.5, 2.4),
+		Vector2(-38.5, -4.2),
+		Vector2(-29.0, -4.2),
+		Vector2(-31.2, 3.8),
+		Vector2(-19.5, 4.4),
+		Vector2(-15.8, -4.8),
+		Vector2(-4.2, -3.2),
+		Vector2(-2.0, 4.4),
+		Vector2(6.0, 4.4),
+		Vector2(8.2, -5.4),
+		Vector2(20.0, -4.6),
+		Vector2(17.8, 4.0),
+		Vector2(28.5, 3.8),
+		Vector2(32.8, -3.6),
+		Vector2(44.5, -2.2),
+		Vector2(47.8, 5.0),
+		Vector2(52.5, 7.0),
 	])
+
+
+static func distance_to_centerline(local_pos: Vector2) -> float:
+	var points: PackedVector2Array = get_centerline_points()
+	var min_dist: float = 1e9
+	for i: int in range(points.size() - 1):
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, points[i], points[i + 1])
+		min_dist = minf(min_dist, local_pos.distance_to(closest))
+	return min_dist
 
 
 static func get_offset_polyline(points: PackedVector2Array, left_offset: float) -> PackedVector2Array:

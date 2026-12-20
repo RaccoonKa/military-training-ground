@@ -14,7 +14,7 @@ const SCENE_TRENCH: PackedScene = preload("res://scenes/props/trench.tscn")
 const SCENE_BARBED_WIRE: PackedScene = preload("res://scenes/props/barbed_wire.tscn")
 const SCENE_MINE: PackedScene = preload("res://scenes/props/mine.tscn")
 
-@onready var ground_mesh_instance: MeshInstance3D = $Ground/GroundMesh
+@onready var terrain_field: TerrainField3D = $TerrainField
 @onready var ground_collision: CollisionShape3D = $Ground/GroundCollision
 @onready var grid_lines_instance: MeshInstance3D = $Ground/GridLines
 @onready var environment_props: EnvironmentProps3D = $EnvironmentProps
@@ -33,7 +33,7 @@ var _placed_wire_index: int = 1
 
 
 func _ready() -> void:
-	_rebuild_ground(Vector2(100.0, 100.0))
+	_rebuild_ground(Vector2(260.0, 260.0), Vector2(130.0, 158.0))
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -232,20 +232,22 @@ func _rebuild_all_entities() -> void:
 		return
 
 	var map_size: Vector2 = _get_map_size_xz()
-	_rebuild_ground(map_size)
-	rts_camera.set_map_bounds(map_size)
-
 	var trench_pos: Vector2 = map_size * 0.5
 	var blocked_points: Array[Vector2] = []
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
-		_spawn_entity_view(entity)
 		if entity.entity_type == TacticalTypes.EntityType.TRENCH:
 			trench_pos = entity.position_xz
 		else:
 			blocked_points.append(entity.position_xz)
 
+	_rebuild_ground(map_size, trench_pos)
+	rts_camera.set_map_bounds(map_size)
+
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		_spawn_entity_view(entity)
+
 	if environment_props != null:
-		environment_props.rebuild_environment(map_size, trench_pos, blocked_points)
+		environment_props.rebuild_environment(map_size, trench_pos, blocked_points, terrain_field)
 
 	_rebuild_destinations_mesh()
 
@@ -278,7 +280,8 @@ func _update_single_view(entity: TacticalEntityData) -> void:
 
 	var is_selected: bool = _battle_state != null and _battle_state.selected_entity_id == entity.id
 	var show_radius: bool = _should_show_effect_radii()
-	view.apply_data(entity, is_selected, show_undetected, show_radius)
+	var surface_y: float = _sample_surface_y(entity.position_xz)
+	view.apply_data(entity, is_selected, show_undetected, show_radius, surface_y)
 	_update_single_animation(view, entity)
 
 
@@ -307,37 +310,45 @@ func _refresh_all_entity_views() -> void:
 		_update_single_view(entity)
 
 
-func _rebuild_ground(map_size: Vector2) -> void:
-	var center: Vector3 = Vector3(map_size.x * 0.5, 0.0, map_size.y * 0.5)
-
-	var plane: PlaneMesh = ground_mesh_instance.mesh as PlaneMesh
-	if plane != null:
-		plane.size = map_size
-	ground_mesh_instance.position = center
-
-	var box_shape: BoxShape3D = ground_collision.shape as BoxShape3D
-	if box_shape != null:
-		box_shape.size = Vector3(map_size.x, 0.2, map_size.y)
-	ground_collision.position = Vector3(center.x, -0.1, center.z)
-
+func _rebuild_ground(map_size: Vector2, trench_pos: Vector2) -> void:
+	if terrain_field != null:
+		terrain_field.rebuild_terrain(map_size, trench_pos, ground_collision)
 	_rebuild_grid_lines(map_size)
+
+
+func _sample_surface_y(pos_xz: Vector2) -> float:
+	if terrain_field != null:
+		return terrain_field.get_surface_y(pos_xz.x, pos_xz.y)
+	return 0.0
 
 
 func _rebuild_grid_lines(map_size: Vector2) -> void:
 	var vertices: PackedVector3Array = PackedVector3Array()
-	var y: float = 0.02
 	var step: float = 20.0 if maxf(map_size.x, map_size.y) >= 150.0 else GRID_STEP_METERS
+	var sample_step: float = 6.0
 
 	var x: float = 0.0
 	while x <= map_size.x + 0.001:
-		vertices.append(Vector3(x, y, 0.0))
-		vertices.append(Vector3(x, y, map_size.y))
+		var z_cur: float = 0.0
+		while z_cur < map_size.y - 0.001:
+			var z_next: float = minf(z_cur + sample_step, map_size.y)
+			var y0: float = _sample_surface_y(Vector2(x, z_cur)) + 0.09
+			var y1: float = _sample_surface_y(Vector2(x, z_next)) + 0.09
+			vertices.append(Vector3(x, y0, z_cur))
+			vertices.append(Vector3(x, y1, z_next))
+			z_cur = z_next
 		x += step
 
 	var z: float = 0.0
 	while z <= map_size.y + 0.001:
-		vertices.append(Vector3(0.0, y, z))
-		vertices.append(Vector3(map_size.x, y, z))
+		var x_cur: float = 0.0
+		while x_cur < map_size.x - 0.001:
+			var x_next: float = minf(x_cur + sample_step, map_size.x)
+			var y0: float = _sample_surface_y(Vector2(x_cur, z)) + 0.09
+			var y1: float = _sample_surface_y(Vector2(x_next, z)) + 0.09
+			vertices.append(Vector3(x_cur, y0, z))
+			vertices.append(Vector3(x_next, y1, z))
+			x_cur = x_next
 		z += step
 
 	var arrays: Array = []
@@ -355,8 +366,7 @@ func _rebuild_destinations_mesh() -> void:
 		return
 
 	var vertices: PackedVector3Array = PackedVector3Array()
-	var y: float = 0.16
-	var marker_size: float = 0.85
+	var marker_size: float = 1.0
 
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
 		if not entity.has_destination:
@@ -364,12 +374,16 @@ func _rebuild_destinations_mesh() -> void:
 		if entity.faction == TacticalTypes.Faction.ENEMY and not entity.is_detected and not show_undetected:
 			continue
 
-		var start_pos: Vector3 = Vector3(entity.position_xz.x, y, entity.position_xz.y)
-		var end_pos: Vector3 = Vector3(entity.destination_xz.x, y, entity.destination_xz.y)
-		vertices.append(start_pos)
-		vertices.append(end_pos)
+		var dist: float = entity.position_xz.distance_to(entity.destination_xz)
+		var segs: int = maxi(1, int(ceil(dist / 5.0)))
+		for s: int in range(segs):
+			var p0: Vector2 = entity.position_xz.lerp(entity.destination_xz, float(s) / float(segs))
+			var p1: Vector2 = entity.position_xz.lerp(entity.destination_xz, float(s + 1) / float(segs))
+			vertices.append(Vector3(p0.x, _sample_surface_y(p0) + 0.20, p0.y))
+			vertices.append(Vector3(p1.x, _sample_surface_y(p1) + 0.20, p1.y))
 
-		# Ground cross marker at destination
+		var end_y: float = _sample_surface_y(entity.destination_xz) + 0.22
+		var end_pos: Vector3 = Vector3(entity.destination_xz.x, end_y, entity.destination_xz.y)
 		vertices.append(end_pos + Vector3(-marker_size, 0.0, -marker_size))
 		vertices.append(end_pos + Vector3(marker_size, 0.0, marker_size))
 		vertices.append(end_pos + Vector3(-marker_size, 0.0, marker_size))

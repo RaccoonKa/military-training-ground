@@ -169,7 +169,11 @@ func _draw() -> void:
 func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 	var font: Font = ThemeDB.fallback_font
 	var font_size: int = 10
-	var step: float = 20.0 if maxf(map_size.x, map_size.y) >= 150.0 else GRID_STEP_METERS
+	var step: float = GRID_STEP_METERS
+	if maxf(map_size.x, map_size.y) >= 240.0:
+		step = 40.0
+	elif maxf(map_size.x, map_size.y) >= 150.0:
+		step = 20.0
 
 	var x: float = step
 	while x < map_size.x:

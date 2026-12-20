@@ -2,24 +2,24 @@ class_name RtsCamera
 extends Node3D
 
 const MIN_ZOOM: float = 12.0
-const MAX_ZOOM: float = 140.0
-const ZOOM_STEP: float = 6.0
+const MAX_ZOOM: float = 185.0
+const ZOOM_STEP: float = 8.0
 const ZOOM_SMOOTH: float = 10.0
-const MOVE_SPEED: float = 48.0
+const MOVE_SPEED: float = 62.0
 const ROTATE_SPEED: float = 1.6
 const MMB_ROTATE_SENSITIVITY: float = 0.005
-const BOUNDS_MARGIN: float = 15.0
+const BOUNDS_MARGIN: float = 18.0
 
-@export var default_focus_xz: Vector2 = Vector2(96.0, 120.0)
-@export var default_zoom: float = 96.0
-@export var pitch_degrees: float = -52.0
+@export var default_focus_xz: Vector2 = Vector2(138.0, 165.0)
+@export var default_zoom: float = 112.0
+@export var pitch_degrees: float = -50.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var camera: Camera3D = $CameraPivot/Camera3D
 
-var _map_size_xz: Vector2 = Vector2(180.0, 180.0)
-var _target_zoom: float = 96.0
-var _current_zoom: float = 96.0
+var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
+var _target_zoom: float = 112.0
+var _current_zoom: float = 112.0
 var _is_rotating_mmb: bool = false
 
 

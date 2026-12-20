@@ -5,13 +5,17 @@ const TEX_LOGS: Texture2D = preload("res://assets/textures/trench_logs.png")
 const TEX_PLANKS: Texture2D = preload("res://assets/textures/trench_planks.png")
 const TEX_EARTH: Texture2D = preload("res://assets/textures/trench_earth.png")
 
-const FLOOR_Y: float = 0.03
-const DUCKBOARD_Y: float = 0.06
+const FLOOR_Y: float = TrenchGeometry.TRENCH_FLOOR_Y
+const DUCKBOARD_Y: float = TrenchGeometry.TRENCH_FLOOR_Y + 0.04
+const WALL_TOP_Y: float = TrenchGeometry.WALL_TOP_Y
+const BERM_LIP_Y: float = 0.20
+const BERM_OUTER_LIP_Y: float = 0.14
+const BERM_TOE_Y: float = -0.22
 const POST_RADIUS: float = 0.095
-const POST_HEIGHT: float = 1.38
+const POST_TOP_Y: float = 0.28
 const POST_SPACING: float = 2.4
 const CROSSBEAM_RADIUS: float = 0.085
-const CROSSBEAM_Y: float = 1.22
+const CROSSBEAM_Y: float = 0.06
 
 
 func _ready() -> void:
@@ -28,8 +32,6 @@ func rebuild_trench() -> void:
 	var w_wall_out: float = w_inner + TrenchGeometry.WALL_THICKNESS
 	var w_berm_top: float = w_wall_out + TrenchGeometry.BERM_TOP_WIDTH
 	var w_berm_toe: float = w_berm_top + TrenchGeometry.BERM_SLOPE_WIDTH
-	var wall_h: float = TrenchGeometry.WALL_HEIGHT
-	var berm_h: float = wall_h - 0.04
 
 	var left_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_inner)
 	var right_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_inner)
@@ -40,8 +42,8 @@ func rebuild_trench() -> void:
 	var left_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_toe)
 	var right_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_toe)
 
-	_add_mesh_node("LogWallsMesh", _build_log_walls_mesh(left_in, right_in, left_wall_out, right_wall_out, wall_h), _create_log_material())
-	_add_mesh_node("EarthBermsMesh", _build_earth_berms_mesh(left_wall_out, right_wall_out, left_berm_top, right_berm_top, left_berm_toe, right_berm_toe, berm_h), _create_earth_material())
+	_add_mesh_node("LogWallsMesh", _build_log_walls_mesh(left_in, right_in, left_wall_out, right_wall_out), _create_log_material())
+	_add_mesh_node("EarthBermsMesh", _build_earth_berms_mesh(left_wall_out, right_wall_out, left_berm_top, right_berm_top, left_berm_toe, right_berm_toe), _create_earth_material())
 	_add_mesh_node("TrenchFloorMesh", _build_floor_mesh(left_in, right_in), _create_floor_material())
 	_add_mesh_node("TimberDetailsMesh", _build_timber_details_mesh(center, left_in, right_in), _create_plank_material())
 
@@ -51,6 +53,7 @@ func _add_mesh_node(node_name: String, mesh: ArrayMesh, material: StandardMateri
 	inst.name = node_name
 	inst.mesh = mesh
 	inst.material_override = material
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(inst)
 
 
@@ -58,27 +61,25 @@ func _build_log_walls_mesh(
 	left_in: PackedVector2Array,
 	right_in: PackedVector2Array,
 	left_out: PackedVector2Array,
-	right_out: PackedVector2Array,
-	wall_h: float
+	right_out: PackedVector2Array
 ) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Left inner face (faces toward trench center / right side)
-	_append_vertical_strip(st, left_in, FLOOR_Y, wall_h, true, 1.8)
-	# Right inner face (faces toward trench center / left side)
-	_append_vertical_strip(st, right_in, FLOOR_Y, wall_h, false, 1.8)
+	# Sunken timber log walls running from FLOOR_Y (-1.15m) up to WALL_TOP_Y (+0.14m)
+	_append_vertical_strip(st, left_in, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+	_append_vertical_strip(st, right_in, FLOOR_Y, WALL_TOP_Y, false, 1.8)
 
-	# Top timber wall caps
-	_append_ribbon(st, left_in, wall_h, left_out, wall_h, false, 1.8)
-	_append_ribbon(st, right_out, wall_h, right_in, wall_h, false, 1.8)
+	# Narrow top timber rim flush with earthen parapet
+	_append_ribbon(st, left_in, WALL_TOP_Y, left_out, WALL_TOP_Y, false, 1.8)
+	_append_ribbon(st, right_out, WALL_TOP_Y, right_in, WALL_TOP_Y, false, 1.8)
 
-	# End caps at entrance & exit of timber walls
-	_append_wall_endcap(st, left_in[0], left_out[0], FLOOR_Y, wall_h, false)
-	_append_wall_endcap(st, right_out[0], right_in[0], FLOOR_Y, wall_h, false)
+	# Sloped entry/exit timber endcaps
 	var last: int = left_in.size() - 1
-	_append_wall_endcap(st, left_out[last], left_in[last], FLOOR_Y, wall_h, false)
-	_append_wall_endcap(st, right_in[last], right_out[last], FLOOR_Y, wall_h, false)
+	_append_wall_endcap(st, left_in[0], left_out[0], FLOOR_Y, WALL_TOP_Y, false)
+	_append_wall_endcap(st, right_out[0], right_in[0], FLOOR_Y, WALL_TOP_Y, false)
+	_append_wall_endcap(st, left_out[last], left_in[last], FLOOR_Y, WALL_TOP_Y, false)
+	_append_wall_endcap(st, right_in[last], right_out[last], FLOOR_Y, WALL_TOP_Y, false)
 
 	st.generate_normals()
 	return st.commit()
@@ -90,26 +91,24 @@ func _build_earth_berms_mesh(
 	left_berm_top: PackedVector2Array,
 	right_berm_top: PackedVector2Array,
 	left_berm_toe: PackedVector2Array,
-	right_berm_toe: PackedVector2Array,
-	berm_h: float
+	right_berm_toe: PackedVector2Array
 ) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Left earthen parapet top & outer slope
-	_append_ribbon(st, left_wall_out, berm_h, left_berm_top, berm_h, false, 2.2)
-	_append_ribbon(st, left_berm_top, berm_h, left_berm_toe, 0.0, false, 2.2)
+	# Low natural earthy parapet collar hugging ground level (0.20m -> 0.14m -> -0.22m tuck into terrain)
+	_append_ribbon(st, left_wall_out, BERM_LIP_Y, left_berm_top, BERM_OUTER_LIP_Y, false, 3.0)
+	_append_ribbon(st, left_berm_top, BERM_OUTER_LIP_Y, left_berm_toe, BERM_TOE_Y, false, 3.0)
 
-	# Right earthen parapet top & outer slope
-	_append_ribbon(st, right_berm_top, berm_h, right_wall_out, berm_h, false, 2.2)
-	_append_ribbon(st, right_berm_toe, 0.0, right_berm_top, berm_h, false, 2.2)
+	_append_ribbon(st, right_berm_top, BERM_OUTER_LIP_Y, right_wall_out, BERM_LIP_Y, false, 3.0)
+	_append_ribbon(st, right_berm_toe, BERM_TOE_Y, right_berm_top, BERM_OUTER_LIP_Y, false, 3.0)
 
-	# Close ends of earthen berms down to ground
+	# Sloped earthen ramps at left & right trench entrances (connecting ground Y=0 down to FLOOR_Y)
 	var last: int = left_wall_out.size() - 1
-	_append_berm_endcap(st, left_wall_out[0], left_berm_top[0], left_berm_toe[0], berm_h, false)
-	_append_berm_endcap(st, right_wall_out[0], right_berm_top[0], right_berm_toe[0], berm_h, true)
-	_append_berm_endcap(st, left_wall_out[last], left_berm_top[last], left_berm_toe[last], berm_h, true)
-	_append_berm_endcap(st, right_wall_out[last], right_berm_top[last], right_berm_toe[last], berm_h, false)
+	_append_berm_endcap(st, left_wall_out[0], left_berm_top[0], left_berm_toe[0], false)
+	_append_berm_endcap(st, right_wall_out[0], right_berm_top[0], right_berm_toe[0], true)
+	_append_berm_endcap(st, left_wall_out[last], left_berm_top[last], left_berm_toe[last], true)
+	_append_berm_endcap(st, right_wall_out[last], right_berm_top[last], right_berm_toe[last], false)
 
 	st.generate_normals()
 	return st.commit()
@@ -118,7 +117,7 @@ func _build_earth_berms_mesh(
 func _build_floor_mesh(left_in: PackedVector2Array, right_in: PackedVector2Array) -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_ribbon(st, right_in, FLOOR_Y, left_in, FLOOR_Y, false, 2.0)
+	_append_ribbon(st, right_in, FLOOR_Y, left_in, FLOOR_Y, false, 2.2)
 	st.generate_normals()
 	return st.commit()
 
@@ -131,15 +130,15 @@ func _build_timber_details_mesh(
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Vertical wooden stakes along both inner timber walls
+	# Vertical round wooden stakes along both inner log walls
 	_append_posts_along_polyline(st, left_in, center)
 	_append_posts_along_polyline(st, right_in, center)
 
-	# Wooden duckboard walkways along trench floor
+	# Wooden duckboard walkways along dug trench bottom
 	for i: int in range(center.size() - 1):
 		_append_duckboard_segment(st, center[i], center[i + 1])
 
-	# Overhead cross-braces across entrances & traverse throats (like real timber trench struts)
+	# Ground-level wooden cross-braces spanning entrances & traverse throats
 	var brace_indices: Array[int] = [0, 4, 8, 12, 16]
 	for seg_idx: int in brace_indices:
 		if seg_idx < center.size() - 1:
@@ -235,14 +234,13 @@ func _append_berm_endcap(
 	p_wall: Vector2,
 	p_top: Vector2,
 	p_toe: Vector2,
-	berm_h: float,
 	flip_winding: bool
 ) -> void:
-	var w_bot: Vector3 = Vector3(p_wall.x, 0.0, p_wall.y)
-	var w_top: Vector3 = Vector3(p_wall.x, berm_h, p_wall.y)
-	var t_bot: Vector3 = Vector3(p_top.x, 0.0, p_top.y)
-	var t_top: Vector3 = Vector3(p_top.x, berm_h, p_top.y)
-	var toe: Vector3 = Vector3(p_toe.x, 0.0, p_toe.y)
+	var w_bot: Vector3 = Vector3(p_wall.x, BERM_TOE_Y, p_wall.y)
+	var w_top: Vector3 = Vector3(p_wall.x, BERM_LIP_Y, p_wall.y)
+	var t_bot: Vector3 = Vector3(p_top.x, BERM_TOE_Y, p_top.y)
+	var t_top: Vector3 = Vector3(p_top.x, BERM_OUTER_LIP_Y, p_top.y)
+	var toe: Vector3 = Vector3(p_toe.x, BERM_TOE_Y, p_toe.y)
 
 	_append_quad_uv(st, w_bot, t_bot, t_top, w_top, Vector2(0.0, 1.0), Vector2(0.4, 1.0), Vector2(0.4, 0.0), Vector2(0.0, 0.0), flip_winding)
 	_append_triangle_uv(st, t_bot, toe, t_top, Vector2(0.4, 1.0), Vector2(1.0, 1.0), Vector2(0.4, 0.0), flip_winding)
@@ -275,7 +273,7 @@ func _append_vertical_post(st: SurfaceTool, pos_xz: Vector2) -> void:
 	_append_cylinder_between(
 		st,
 		Vector3(pos_xz.x, FLOOR_Y, pos_xz.y),
-		Vector3(pos_xz.x, POST_HEIGHT, pos_xz.y),
+		Vector3(pos_xz.x, POST_TOP_Y, pos_xz.y),
 		POST_RADIUS,
 		6
 	)
@@ -283,7 +281,7 @@ func _append_vertical_post(st: SurfaceTool, pos_xz: Vector2) -> void:
 
 func _append_duckboard_segment(st: SurfaceTool, a: Vector2, b: Vector2) -> void:
 	var dir: Vector2 = (b - a).normalized()
-	var side: Vector2 = Vector2(-dir.y, dir.x) * 0.64
+	var side: Vector2 = Vector2(-dir.y, dir.x) * 0.66
 	var inset_a: Vector2 = a + dir * 0.25
 	var inset_b: Vector2 = b - dir * 0.25
 	if inset_a.distance_to(inset_b) < 0.4:
@@ -334,8 +332,6 @@ func _append_cylinder_between(
 		var u0: float = float(i) / float(sides)
 		var u1: float = float(i + 1) / float(sides)
 		_append_quad_uv(st, b0, b1, t1, t0, Vector2(u0, 0.0), Vector2(u1, 0.0), Vector2(u1, length), Vector2(u0, length), true)
-
-		# Top cap
 		_append_triangle_uv(st, end, t0, t1, Vector2(0.5, 0.5), Vector2(u0, 0.5), Vector2(u1, 0.5), false)
 
 
@@ -403,6 +399,7 @@ func _create_plank_material() -> StandardMaterial3D:
 func _create_earth_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = TEX_EARTH
+	mat.albedo_color = Color(0.84, 0.82, 0.74, 1.0)
 	mat.roughness = 1.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -412,7 +409,7 @@ func _create_earth_material() -> StandardMaterial3D:
 func _create_floor_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = TEX_EARTH
-	mat.albedo_color = Color(0.62, 0.58, 0.54, 1.0)
+	mat.albedo_color = Color(0.55, 0.50, 0.44, 1.0)
 	mat.roughness = 1.0
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
