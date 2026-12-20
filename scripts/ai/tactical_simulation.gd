@@ -22,11 +22,9 @@ const ARRIVAL_THRESHOLD: float = 0.3
 const WIRE_SLOW_SOLDIER: float = 0.35
 const WIRE_SLOW_VEHICLE: float = 0.85
 
-const DETECT_RADIUS_SOLDIER: float = 56.0
-const DETECT_RADIUS_VEHICLE: float = 74.0
+const DETECT_RADIUS_SOLDIER: float = 36.0
+const DETECT_RADIUS_VEHICLE: float = 46.0
 
-const ALLY_PATROL_OFFSET_X: float = 0.75
-const ALLY_PATROL_SPEED_FACTOR: float = 0.35
 const ALLY_HOME_RETURN_THRESHOLD: float = 2.0
 const ALLY_WATCH_RADIUS: float = 68.0
 
@@ -40,11 +38,11 @@ var simulation_mode: SimulationMode = SimulationMode.PLAYER_VS_AI
 var _battle_state: BattleState = null
 var _home_positions: Dictionary[int, Vector2] = {}
 var _ai_states: Dictionary[int, AiState] = {}
-var _patrol_directions: Dictionary[int, float] = {}
 
 var _knowledge: AiKnowledge = AiKnowledge.new()
 var _tactical_grid: TacticalGrid = TacticalGrid.new()
 var _enemy_controller: EnemyAiController = EnemyAiController.new()
+var _ally_controller: AllyAiController = AllyAiController.new()
 
 
 func _process(delta: float) -> void:
@@ -107,6 +105,9 @@ func set_simulation_mode(mode: SimulationMode) -> void:
 					if not entity.has_destination:
 						_ai_states[entity.id] = AiState.IDLE
 
+	if mode == SimulationMode.PLAYER_VS_AI:
+		_ally_controller.invalidate_paths()
+
 	if changed:
 		simulation_mode_changed.emit(simulation_mode)
 
@@ -143,6 +144,26 @@ func get_enemy_assigned_slot(entity_id: int) -> Vector2:
 
 func get_enemy_path(entity_id: int) -> PackedVector2Array:
 	return _enemy_controller.get_entity_path(entity_id)
+
+
+func get_ally_coordinator() -> AllySquadCoordinator:
+	return _ally_controller.get_coordinator()
+
+
+func get_ally_leader_id() -> int:
+	return _ally_controller.get_leader_id()
+
+
+func get_ally_priority_target(entity_id: int) -> int:
+	return _ally_controller.get_priority_target(entity_id)
+
+
+func get_ally_assigned_slot(entity_id: int) -> Vector2:
+	return _ally_controller.get_assigned_slot(entity_id)
+
+
+func get_ally_path(entity_id: int) -> PackedVector2Array:
+	return _ally_controller.get_entity_path(entity_id)
 
 
 func find_path_for_faction(
@@ -186,13 +207,21 @@ func step_simulation(delta: float) -> void:
 	if _battle_state == null or delta <= 0.0:
 		return
 
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 
 	var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
+	var map_size: Vector2 = _get_map_size_xz()
 	var trench_target_z: float = _find_trench_target_z(entities)
-	_enemy_controller.update_squad_coordination(entities, _tactical_grid, _knowledge, trench_target_z)
 
 	_update_detection(entities)
+
+	var ally_event: String = _ally_controller.update_squad_coordination(entities, map_size)
+	if not ally_event.is_empty():
+		event_logged.emit(ally_event)
+
+	_enemy_controller.update_squad_coordination(entities, _tactical_grid, _knowledge, trench_target_z)
+
 	_update_units_movement(entities, delta, trench_target_z)
 	_update_detection(entities)
 	_update_mines(entities, trench_target_z)
@@ -216,7 +245,7 @@ func _update_detection(entities: Array[TacticalEntityData]) -> void:
 			continue
 
 		for ally: TacticalEntityData in active_allies:
-			var detect_radius: float = _get_detection_radius(ally.entity_type)
+			var detect_radius: float = AllyRoleProfiles.get_detection_radius(ally.soldier_role, ally.entity_type)
 			if ally.position_xz.distance_to(enemy.position_xz) <= detect_radius:
 				_battle_state.set_entity_detected(enemy.id, true)
 				event_logged.emit("Обнаружен противник: %s" % enemy.display_name)
@@ -277,17 +306,52 @@ func _update_units_movement(
 			continue
 
 		# Priority 3: AUTONOMOUS ally behavior
-		_step_autonomous_ally(entity, move_step, map_size, detected_enemies)
+		if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+			_step_autonomous_ally_soldier(entity, entities, move_step, map_size)
+		else:
+			_step_autonomous_ally_vehicle(entity, move_step, map_size, detected_enemies)
 
 
-func _step_autonomous_ally(
+func _step_autonomous_ally_soldier(
+	entity: TacticalEntityData,
+	all_entities: Array[TacticalEntityData],
+	move_step: float,
+	map_size: Vector2
+) -> void:
+	var is_ai_vs_ai: bool = simulation_mode == SimulationMode.AI_VS_AI
+	var plan: Dictionary = _ally_controller.plan_autonomous_step(
+		entity,
+		all_entities,
+		_tactical_grid,
+		_knowledge,
+		is_ai_vs_ai
+	)
+
+	_ai_states[entity.id] = plan["state"] as AiState
+	if not bool(plan["has_move"]):
+		return
+
+	var waypoint: Vector2 = plan["waypoint"] as Vector2
+	var speed_factor: float = float(plan["speed_factor"])
+	var sep_vec: Vector2 = _ally_controller.compute_separation_offset(entity, all_entities)
+	_move_with_safe_separation(
+		entity,
+		waypoint,
+		sep_vec,
+		move_step * speed_factor,
+		AllySquadCoordinator.MAX_SEPARATION_RATIO,
+		TacticalTypes.Faction.ALLY,
+		map_size
+	)
+
+
+func _step_autonomous_ally_vehicle(
 	entity: TacticalEntityData,
 	move_step: float,
 	map_size: Vector2,
 	detected_enemies: Array[TacticalEntityData]
 ) -> void:
 	var home_xz: Vector2 = _home_positions.get(entity.id, entity.position_xz)
-
 	if entity.position_xz.distance_to(home_xz) > ALLY_HOME_RETURN_THRESHOLD:
 		_ai_states[entity.id] = AiState.PATROL
 		_move_towards(entity, home_xz, move_step, map_size)
@@ -295,18 +359,6 @@ func _step_autonomous_ally(
 
 	if _has_enemy_in_range(entity.position_xz, detected_enemies, ALLY_WATCH_RADIUS):
 		_ai_states[entity.id] = AiState.WATCHING
-		return
-
-	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
-		_ai_states[entity.id] = AiState.PATROL
-		var dir: float = _patrol_directions.get(entity.id, 1.0)
-		var patrol_target: Vector2 = Vector2(
-			clampf(home_xz.x + dir * ALLY_PATROL_OFFSET_X, 0.0, map_size.x),
-			home_xz.y
-		)
-		var arrived: bool = _move_towards(entity, patrol_target, move_step * ALLY_PATROL_SPEED_FACTOR, map_size)
-		if arrived:
-			_patrol_directions[entity.id] = -dir
 	else:
 		_ai_states[entity.id] = AiState.IDLE
 
@@ -331,7 +383,16 @@ func _step_autonomous_enemy(
 		return
 
 	_ai_states[entity.id] = AiState.MOVING if entity.has_destination else AiState.ADVANCE
-	_move_enemy_with_separation(entity, waypoint, all_entities, move_step, map_size)
+	var sep_vec: Vector2 = _enemy_controller.compute_separation_offset(entity, all_entities)
+	_move_with_safe_separation(
+		entity,
+		waypoint,
+		sep_vec,
+		move_step,
+		EnemySquadCoordinator.MAX_SEPARATION_RATIO,
+		TacticalTypes.Faction.ENEMY,
+		map_size
+	)
 
 	if entity.has_destination and entity.position_xz.distance_to(final_goal) <= ARRIVAL_THRESHOLD:
 		_battle_state.clear_destination(entity.id)
@@ -339,11 +400,13 @@ func _step_autonomous_enemy(
 		event_logged.emit("Цель достигнута: %s" % entity.display_name)
 
 
-func _move_enemy_with_separation(
+func _move_with_safe_separation(
 	entity: TacticalEntityData,
 	waypoint: Vector2,
-	all_entities: Array[TacticalEntityData],
+	sep_vec: Vector2,
 	max_step: float,
+	max_sep_ratio: float,
+	faction: TacticalTypes.Faction,
 	map_size: Vector2
 ) -> void:
 	var to_target: Vector2 = waypoint - entity.position_xz
@@ -352,16 +415,14 @@ func _move_enemy_with_separation(
 		return
 
 	var base_delta: Vector2 = to_target if dist <= max_step else (to_target / dist) * max_step
-	var sep_vec: Vector2 = _enemy_controller.compute_separation_offset(entity, all_entities)
-
 	var combined_delta: Vector2 = base_delta
 	if sep_vec.length_squared() > 0.0001:
-		var sep_delta: Vector2 = sep_vec * (max_step * EnemySquadCoordinator.MAX_SEPARATION_RATIO)
+		var sep_delta: Vector2 = sep_vec * (max_step * max_sep_ratio)
 		var candidate_delta: Vector2 = base_delta + sep_delta
 		if candidate_delta.length() > max_step:
 			candidate_delta = candidate_delta.normalized() * max_step
 		var candidate_pos: Vector2 = (entity.position_xz + candidate_delta).clamp(Vector2.ZERO, map_size)
-		if _tactical_grid.is_point_safe_for_faction(TacticalTypes.Faction.ENEMY, candidate_pos, _knowledge):
+		if _tactical_grid.is_point_safe_for_faction(faction, candidate_pos, _knowledge):
 			combined_delta = candidate_delta
 
 	var next_pos: Vector2 = (entity.position_xz + combined_delta).clamp(Vector2.ZERO, map_size)
@@ -468,14 +529,6 @@ func _get_base_speed(entity_type: TacticalTypes.EntityType) -> float:
 			return 0.0
 
 
-func _get_detection_radius(entity_type: TacticalTypes.EntityType) -> float:
-	match entity_type:
-		TacticalTypes.EntityType.VEHICLE_BTR, TacticalTypes.EntityType.VEHICLE_BMP:
-			return DETECT_RADIUS_VEHICLE
-		_:
-			return DETECT_RADIUS_SOLDIER
-
-
 func _is_movable_unit(entity: TacticalEntityData) -> bool:
 	return (
 		entity.entity_type == TacticalTypes.EntityType.SOLDIER
@@ -493,8 +546,8 @@ func _get_map_size_xz() -> Vector2:
 func _clear_internal_state() -> void:
 	_home_positions.clear()
 	_ai_states.clear()
-	_patrol_directions.clear()
 	_enemy_controller.clear_all()
+	_ally_controller.clear_all()
 	_knowledge.rebuild_from_state(null)
 
 
@@ -517,9 +570,10 @@ func _register_entity(entity: TacticalEntityData) -> void:
 		return
 	_home_positions[entity.id] = entity.position_xz
 	_ai_states[entity.id] = AiState.IDLE
-	_patrol_directions[entity.id] = 1.0 if (entity.id % 2 == 0) else -1.0
 	if entity.faction == TacticalTypes.Faction.ENEMY and _is_movable_unit(entity):
 		_enemy_controller.set_home_x(entity.id, entity.position_xz.x)
+	elif entity.faction == TacticalTypes.Faction.ALLY and entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+		_ally_controller.set_home_position(entity.id, entity.position_xz)
 
 
 func _disconnect_battle_state(state: BattleState) -> void:
@@ -551,8 +605,8 @@ func _on_entity_updated(entity: TacticalEntityData) -> void:
 func _on_entity_removed(entity_id: int) -> void:
 	_home_positions.erase(entity_id)
 	_ai_states.erase(entity_id)
-	_patrol_directions.erase(entity_id)
 	_enemy_controller.clear_entity(entity_id)
+	_ally_controller.clear_entity(entity_id)
 	_knowledge.remove_entity(entity_id)
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
