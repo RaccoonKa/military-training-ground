@@ -37,11 +37,18 @@ const COLOR_LABEL_DARK: Color = Color(0.04, 0.08, 0.06, 1.0)
 const COLOR_LABEL_LIGHT: Color = Color(0.94, 0.98, 0.96, 1.0)
 const COLOR_INACTIVE: Color = Color(0.44, 0.48, 0.46, 0.78)
 const COLOR_INACTIVE_CROSS: Color = Color(0.84, 0.88, 0.86, 0.90)
+const COLOR_AI_PATH_ENEMY: Color = Color(0.98, 0.48, 0.30, 0.72)
+const COLOR_AI_PATH_ALLY: Color = Color(0.36, 0.86, 1.0, 0.72)
+const COLOR_AI_PATH_VEHICLE: Color = Color(0.56, 0.98, 0.68, 0.78)
+const COLOR_DETONATION_ZONE_FILL: Color = Color(0.96, 0.36, 0.22, 0.16)
+const COLOR_DETONATION_ZONE_BORDER: Color = Color(0.98, 0.46, 0.28, 0.65)
 
 var interaction_mode: InteractionMode = InteractionMode.SELECT
 var show_undetected: bool = false
+var show_ai_paths: bool = false
 
 var _battle_state: BattleState = null
+var _simulation: TacticalSimulation = null
 var _placed_mine_index: int = 1
 var _placed_wire_index: int = 1
 var _sweep_angle: float = -PI * 0.5
@@ -74,6 +81,11 @@ func bind_battle_state(state: BattleState) -> void:
 	queue_redraw()
 
 
+func bind_simulation(simulation: TacticalSimulation) -> void:
+	_simulation = simulation
+	queue_redraw()
+
+
 func set_interaction_mode(mode: InteractionMode) -> void:
 	interaction_mode = mode
 
@@ -83,6 +95,25 @@ func set_show_undetected(enabled: bool) -> void:
 		return
 	show_undetected = enabled
 	queue_redraw()
+
+
+func set_show_ai_paths(enabled: bool) -> void:
+	if show_ai_paths == enabled:
+		return
+	show_ai_paths = enabled
+	queue_redraw()
+
+
+func get_debug_path_for_entity(entity: TacticalEntityData) -> PackedVector2Array:
+	if _simulation == null or entity == null or not entity.is_active:
+		return PackedVector2Array()
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		return _simulation.get_vehicle_path(entity.id)
+	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+		if entity.faction == TacticalTypes.Faction.ENEMY:
+			return _simulation.get_enemy_path(entity.id)
+		return _simulation.get_ally_path(entity.id)
+	return PackedVector2Array()
 
 
 func get_radar_center() -> Vector2:
@@ -176,6 +207,10 @@ func _draw() -> void:
 				_draw_barbed_wire(entity, pixels_per_meter)
 			elif entity.entity_type == TacticalTypes.EntityType.MINE:
 				_draw_mine(entity, pixels_per_meter)
+
+		# Pass 2.5: Optional AI debug paths & remembered detonation zones
+		if show_ai_paths and _simulation != null:
+			_draw_ai_debug_overlay(entities, pixels_per_meter)
 
 		# Pass 3: Destinations
 		for entity: TacticalEntityData in entities:
@@ -345,19 +380,55 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 		_draw_inactive_cross(center, 10.0)
 
 
+func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_meter: float) -> void:
+	var knowledge: AiKnowledge = _simulation.get_ai_knowledge()
+	if knowledge != null:
+		var enemy_hazards: Array[Dictionary] = knowledge.get_known_mine_hazards(TacticalTypes.Faction.ENEMY)
+		for hazard: Dictionary in enemy_hazards:
+			var h_pos: Vector2 = hazard["position_xz"] as Vector2
+			var h_radius: float = float(hazard["radius"])
+			if h_radius <= 0.0:
+				continue
+			var center_px: Vector2 = world_xz_to_local(h_pos)
+			var radius_px: float = h_radius * pixels_per_meter
+			draw_circle(center_px, radius_px, COLOR_DETONATION_ZONE_FILL)
+			_draw_dashed_circle(center_px, radius_px, COLOR_DETONATION_ZONE_BORDER, 1.2, 16)
+
+	for entity: TacticalEntityData in entities:
+		if not entity.is_active or not _is_entity_visible(entity):
+			continue
+		var path: PackedVector2Array = get_debug_path_for_entity(entity)
+		if path.is_empty():
+			continue
+
+		var line_color: Color = COLOR_AI_PATH_ALLY
+		if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+			line_color = COLOR_AI_PATH_VEHICLE
+		elif entity.faction == TacticalTypes.Faction.ENEMY:
+			line_color = COLOR_AI_PATH_ENEMY
+
+		var pts: PackedVector2Array = PackedVector2Array([world_xz_to_local(entity.position_xz)])
+		for wp: Vector2 in path:
+			pts.append(world_xz_to_local(wp))
+
+		if pts.size() >= 2:
+			draw_polyline(pts, line_color, 1.4, true)
+			draw_circle(pts[pts.size() - 1], 2.6, line_color)
+
+
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var radius: float = 8.0
+	var role_code: String = get_role_short_code(entity.soldier_role)
+	var radius: float = 9.0 if role_code.length() >= 2 else 8.5
+	var font_size: int = 8 if role_code.length() >= 2 else 9
 
 	draw_circle(center, radius, color)
 	draw_arc(center, radius, 0.0, TAU, 20, COLOR_LABEL_LIGHT, 1.1, true)
-
-	var role_code: String = _get_role_short_code(entity.soldier_role)
-	_draw_centered_text(center, role_code, 9, COLOR_LABEL_DARK)
+	_draw_centered_text(center, role_code, font_size, COLOR_LABEL_DARK)
 
 	if not entity.is_active:
-		_draw_inactive_cross(center, 7.0)
+		_draw_inactive_cross(center, 7.5)
 
 
 func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
@@ -507,7 +578,7 @@ func _get_unit_color(entity: TacticalEntityData) -> Color:
 	return COLOR_ENEMY
 
 
-func _get_role_short_code(role: TacticalTypes.SoldierRole) -> String:
+static func get_role_short_code(role: TacticalTypes.SoldierRole) -> String:
 	match role:
 		TacticalTypes.SoldierRole.SQUAD_LEADER:
 			return "К"
@@ -519,8 +590,20 @@ func _get_role_short_code(role: TacticalTypes.SoldierRole) -> String:
 			return "П"
 		TacticalTypes.SoldierRole.RIFLEMAN:
 			return "С"
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return "СС"
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return "МВ"
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return "ОН"
+		TacticalTypes.SoldierRole.SNIPER:
+			return "СН"
 		_:
 			return "?"
+
+
+func _get_role_short_code(role: TacticalTypes.SoldierRole) -> String:
+	return get_role_short_code(role)
 
 
 func _get_map_size_xz() -> Vector2:

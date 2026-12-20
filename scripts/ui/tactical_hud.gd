@@ -8,11 +8,14 @@ const DEFAULT_EVENT_LOG_TEXT: String = "Симуляция на паузе · Sp
 
 signal interaction_mode_changed(mode: MinimapView.InteractionMode)
 signal show_undetected_changed(enabled: bool)
+signal show_ai_paths_changed(enabled: bool)
+signal scenario_selected(scenario_index: int)
 signal reset_requested()
 
 @onready var sim_toggle_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimToggleButton
 @onready var sim_reset_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimResetButton
 @onready var sim_status_label: Label = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimStatusLabel
+@onready var sim_mode_option: OptionButton = $RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox/SimModeOption
 
 @onready var engineering_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/EngineeringMenuButton
 @onready var view_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/ViewMenuButton
@@ -25,8 +28,10 @@ signal reset_requested()
 
 @onready var view_dropdown: PanelContainer = $RootMargin/OverlayRoot/ViewDropdown
 @onready var show_undetected_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowUndetectedCheck
+@onready var show_ai_paths_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowAiPathsCheck
 @onready var show_radar_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowRadarCheck
 @onready var show_events_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowEventsCheck
+@onready var scenario_option: OptionButton = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ScenarioOption
 
 @onready var squad_drawer: PanelContainer = $RootMargin/OverlayRoot/RightColumn/SquadDrawer
 @onready var squad_unit_list: ItemList = $RootMargin/OverlayRoot/RightColumn/SquadDrawer/SquadVBox/SquadUnitList
@@ -53,6 +58,7 @@ func _ready() -> void:
 
 	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
+	sim_mode_option.item_selected.connect(_on_sim_mode_option_selected)
 	engineering_menu_button.pressed.connect(_on_engineering_menu_pressed)
 	view_menu_button.pressed.connect(_on_view_menu_pressed)
 	squad_drawer_button.pressed.connect(_on_squad_drawer_pressed)
@@ -61,8 +67,10 @@ func _ready() -> void:
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
 	show_undetected_check.toggled.connect(_on_show_undetected_toggled)
+	show_ai_paths_check.toggled.connect(_on_show_ai_paths_toggled)
 	show_radar_check.toggled.connect(_on_show_radar_toggled)
 	show_events_check.toggled.connect(_on_show_events_toggled)
+	scenario_option.item_selected.connect(_on_scenario_option_selected)
 
 	minimap_toggle_button.pressed.connect(_on_minimap_toggle_pressed)
 	squad_unit_list.item_selected.connect(_on_squad_item_selected)
@@ -73,6 +81,7 @@ func _ready() -> void:
 	_apply_minimap_size()
 	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
 	_update_sim_toggle_button()
+	_sync_sim_mode_option()
 	clear_event_log()
 	_refresh_selected_card()
 
@@ -119,12 +128,29 @@ func bind_simulation(simulation: TacticalSimulation) -> void:
 		_disconnect_simulation(_simulation)
 
 	_simulation = simulation
+	minimap_view.bind_simulation(_simulation)
 	if _simulation != null:
 		_simulation.running_changed.connect(_on_simulation_running_changed)
 		_simulation.event_logged.connect(_on_simulation_event_logged)
+		_simulation.simulation_mode_changed.connect(_on_simulation_mode_changed)
 
 	_update_sim_toggle_button()
+	_sync_sim_mode_option()
+	_refresh_squad_list()
 	_refresh_selected_card()
+
+
+func set_simulation_mode(mode: TacticalSimulation.SimulationMode) -> void:
+	if _simulation != null:
+		_simulation.set_simulation_mode(mode)
+	_sync_sim_mode_option()
+
+
+func set_show_ai_paths(enabled: bool) -> void:
+	if show_ai_paths_check != null:
+		show_ai_paths_check.set_pressed_no_signal(enabled)
+	minimap_view.set_show_ai_paths(enabled)
+	show_ai_paths_changed.emit(enabled)
 
 
 func clear_event_log() -> void:
@@ -151,12 +177,14 @@ func _apply_modern_button_styles() -> void:
 
 	var standard_buttons: Array[Button] = [
 		sim_reset_button,
+		sim_mode_option,
 		engineering_menu_button,
 		view_menu_button,
 		squad_drawer_button,
 		mode_select_button,
 		mode_mine_button,
 		mode_wire_button,
+		scenario_option,
 		minimap_toggle_button,
 		close_card_button,
 		control_mode_button,
@@ -306,11 +334,20 @@ func _refresh_selected_card() -> void:
 	lines.append("Фракция: %s · %s" % [_format_faction(entity.faction), _format_entity_type(entity.entity_type)])
 
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
-		lines.append("Роль: %s" % _format_soldier_role(entity.soldier_role))
+		var role_line: String = "Роль: %s" % _format_soldier_role(entity.soldier_role)
+		if (
+			_simulation != null
+			and entity.faction == TacticalTypes.Faction.ALLY
+			and entity.is_active
+			and _simulation.get_ally_leader_id() == entity.id
+		):
+			role_line += " ★ (Лидер)"
+		lines.append(role_line)
 
 	if is_unit:
 		lines.append("Режим: %s" % _format_control_mode(entity.control_mode))
 		lines.append("Состояние ИИ: %s" % _get_ai_state_text(entity))
+		_append_tactical_ai_details(lines, entity)
 
 	lines.append("Позиция: (%.1f, %.1f) м" % [entity.position_xz.x, entity.position_xz.y])
 
@@ -332,6 +369,28 @@ func _refresh_selected_card() -> void:
 		control_mode_button.text = "Режим: %s" % _format_control_mode(entity.control_mode)
 
 	clear_destination_button.visible = can_command and entity.has_destination
+
+
+func _append_tactical_ai_details(lines: PackedStringArray, entity: TacticalEntityData) -> void:
+	if _simulation == null or _battle_state == null:
+		return
+
+	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+		if entity.faction == TacticalTypes.Faction.ALLY and entity.is_active:
+			var target_id: int = _simulation.get_ally_priority_target(entity.id)
+			if target_id >= 0:
+				var target_entity: TacticalEntityData = _battle_state.get_entity(target_id)
+				if target_entity != null:
+					lines.append("Цель наблюдения: %s" % target_entity.display_name)
+		elif entity.faction == TacticalTypes.Faction.ENEMY and (entity.is_detected or minimap_view.show_undetected):
+			lines.append("Фланг группы: %s" % _simulation.get_enemy_active_flank())
+	elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		if entity.is_active:
+			var v_target_id: int = _simulation.get_vehicle_priority_target(entity.id)
+			if v_target_id >= 0:
+				var v_target: TacticalEntityData = _battle_state.get_entity(v_target_id)
+				if v_target != null:
+					lines.append("Цель наводчика: %s" % v_target.display_name)
 
 
 func _get_ai_state_text(entity: TacticalEntityData) -> String:
@@ -357,6 +416,9 @@ func _is_commandable_ally(entity: TacticalEntityData) -> bool:
 func _format_list_name(raw_name: String) -> String:
 	var compact: String = raw_name.replace("Помощник гранатомётчика", "Пом. гранатомётчика")
 	compact = compact.replace("Командир отделения", "Командир отд.")
+	compact = compact.replace("Старший стрелок", "Ст. стрелок")
+	compact = compact.replace("Механик-водитель", "Мех.-водитель")
+	compact = compact.replace("Оператор-наводчик", "Опер.-наводчик")
 	return compact
 
 
@@ -376,6 +438,14 @@ func _get_short_tag(entity: TacticalEntityData) -> String:
 			return "П"
 		TacticalTypes.SoldierRole.RIFLEMAN:
 			return "С"
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return "СС"
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return "МВ"
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return "ОН"
+		TacticalTypes.SoldierRole.SNIPER:
+			return "СН"
 		_:
 			return "?"
 
@@ -424,6 +494,14 @@ func _format_soldier_role(role: TacticalTypes.SoldierRole) -> String:
 			return "Пулемётчик"
 		TacticalTypes.SoldierRole.RIFLEMAN:
 			return "Стрелок"
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return "Старший стрелок"
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return "Механик-водитель"
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return "Оператор-наводчик"
+		TacticalTypes.SoldierRole.SNIPER:
+			return "Снайпер"
 		_:
 			return "Нет"
 
@@ -446,6 +524,35 @@ func _disconnect_simulation(simulation: TacticalSimulation) -> void:
 		simulation.running_changed.disconnect(_on_simulation_running_changed)
 	if simulation.event_logged.is_connected(_on_simulation_event_logged):
 		simulation.event_logged.disconnect(_on_simulation_event_logged)
+	if simulation.simulation_mode_changed.is_connected(_on_simulation_mode_changed):
+		simulation.simulation_mode_changed.disconnect(_on_simulation_mode_changed)
+
+
+func _sync_sim_mode_option() -> void:
+	if sim_mode_option == null:
+		return
+	var is_ai_vs_ai: bool = (
+		_simulation != null
+		and _simulation.simulation_mode == TacticalSimulation.SimulationMode.AI_VS_AI
+	)
+	sim_mode_option.select(1 if is_ai_vs_ai else 0)
+
+
+func _on_sim_mode_option_selected(index: int) -> void:
+	if _simulation == null:
+		return
+	var mode: TacticalSimulation.SimulationMode = (
+		TacticalSimulation.SimulationMode.AI_VS_AI
+		if index == 1
+		else TacticalSimulation.SimulationMode.PLAYER_VS_AI
+	)
+	_simulation.set_simulation_mode(mode)
+
+
+func _on_simulation_mode_changed(_mode: TacticalSimulation.SimulationMode) -> void:
+	_sync_sim_mode_option()
+	_refresh_squad_list()
+	_refresh_selected_card()
 
 
 func _on_sim_toggle_pressed() -> void:
@@ -517,6 +624,17 @@ func _on_mode_wire_pressed() -> void:
 func _on_show_undetected_toggled(toggled_on: bool) -> void:
 	minimap_view.set_show_undetected(toggled_on)
 	show_undetected_changed.emit(toggled_on)
+	_refresh_selected_card()
+
+
+func _on_show_ai_paths_toggled(toggled_on: bool) -> void:
+	minimap_view.set_show_ai_paths(toggled_on)
+	show_ai_paths_changed.emit(toggled_on)
+
+
+func _on_scenario_option_selected(index: int) -> void:
+	_close_dropdowns()
+	scenario_selected.emit(index)
 
 
 func _on_show_radar_toggled(toggled_on: bool) -> void:
@@ -575,5 +693,6 @@ func _on_selection_changed(_selected_id: int) -> void:
 
 
 func _on_scenario_loaded() -> void:
+	_sync_sim_mode_option()
 	_refresh_squad_list()
 	_refresh_selected_card()
