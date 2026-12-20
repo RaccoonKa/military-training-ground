@@ -193,20 +193,24 @@ func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 
 
 func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
-	var center: Vector2 = world_xz_to_local(entity.position_xz)
-	var half_len: float = maxf(18.0 * pixels_per_meter, 32.0)
-	var half_thick: float = maxf(1.6 * pixels_per_meter, 5.0)
-	var rect: Rect2 = Rect2(center - Vector2(half_len, half_thick), Vector2(half_len * 2.0, half_thick * 2.0))
-	draw_rect(rect, Color(COLOR_TRENCH.r, COLOR_TRENCH.g, COLOR_TRENCH.b, 0.25), true)
-	draw_rect(rect, COLOR_TRENCH, false, 2.0)
+	var local_centerline: PackedVector2Array = TrenchGeometry.get_centerline_points()
+	var screen_pts: PackedVector2Array = PackedVector2Array()
+	screen_pts.resize(local_centerline.size())
+	for i: int in range(local_centerline.size()):
+		screen_pts[i] = world_xz_to_local(entity.position_xz + local_centerline[i])
 
-	var tick_step: float = 12.0
-	var tx: float = -half_len + tick_step * 0.5
-	while tx < half_len:
-		var p1: Vector2 = Vector2(center.x + tx, center.y - half_thick)
-		var p2: Vector2 = Vector2(center.x + tx, center.y - half_thick - 4.0)
-		draw_line(p1, p2, COLOR_TRENCH, 1.5)
-		tx += tick_step
+	var outer_width: float = maxf(3.2 * pixels_per_meter, 6.0)
+	var inner_width: float = maxf(1.8 * pixels_per_meter, 3.0)
+	draw_polyline(screen_pts, COLOR_TRENCH, outer_width, true)
+	draw_polyline(screen_pts, Color(0.18, 0.16, 0.12, 0.92), inner_width, true)
+
+	# Forward tactical ticks along firing bays (segments where local Z < 0)
+	for i: int in range(local_centerline.size() - 1):
+		var a_local: Vector2 = local_centerline[i]
+		var b_local: Vector2 = local_centerline[i + 1]
+		if a_local.y < 0.0 and b_local.y < 0.0 and absf(a_local.y - b_local.y) < 0.1:
+			var mid_screen: Vector2 = screen_pts[i].lerp(screen_pts[i + 1], 0.5)
+			draw_line(mid_screen + Vector2(0.0, -outer_width * 0.5), mid_screen + Vector2(0.0, -outer_width * 0.5 - 4.0), COLOR_TRENCH, 1.5)
 
 
 func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -305,7 +309,7 @@ func _draw_selection_frame(entity: TacticalEntityData) -> void:
 	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
 		half_extent = Vector2(23.0, 16.0)
 	elif entity.entity_type == TacticalTypes.EntityType.TRENCH:
-		half_extent = Vector2(36.0, 12.0)
+		half_extent = Vector2(56.0, 14.0)
 
 	var rect: Rect2 = Rect2(center - half_extent, half_extent * 2.0)
 	draw_rect(rect, COLOR_SELECTION, false, 2.2)

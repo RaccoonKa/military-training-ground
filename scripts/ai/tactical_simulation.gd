@@ -20,7 +20,7 @@ const WIRE_SLOW_VEHICLE: float = 0.85
 const DETECT_RADIUS_SOLDIER: float = 36.0
 const DETECT_RADIUS_VEHICLE: float = 46.0
 
-const ALLY_PATROL_OFFSET_X: float = 1.5
+const ALLY_PATROL_OFFSET_X: float = 0.75
 const ALLY_PATROL_SPEED_FACTOR: float = 0.35
 const ALLY_HOME_RETURN_THRESHOLD: float = 2.0
 const ALLY_WATCH_RADIUS: float = 42.0
@@ -149,7 +149,7 @@ func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -
 		if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE and entity.effect_radius > 0.0:
 			active_wires.append(entity)
 		elif entity.entity_type == TacticalTypes.EntityType.TRENCH and entity.faction == TacticalTypes.Faction.ALLY:
-			trench_target = Vector2(entity.position_xz.x, entity.position_xz.y - 2.0)
+			trench_target = entity.position_xz
 		elif entity.faction == TacticalTypes.Faction.ENEMY and entity.is_detected and _is_movable_unit(entity):
 			detected_enemies.append(entity)
 
