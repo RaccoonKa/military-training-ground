@@ -16,11 +16,17 @@ const COLOR_INACTIVE: Color = Color(0.38, 0.40, 0.38, 1.0)
 const COLOR_INACTIVE_DARK: Color = Color(0.24, 0.26, 0.24, 1.0)
 
 const COLOR_HELMET_LEADER: Color = Color(0.95, 0.80, 0.22, 1.0)
+const COLOR_HELMET_SENIOR_RIFLEMAN: Color = Color(0.68, 0.88, 0.28, 1.0)
 const COLOR_HELMET_GRENADIER: Color = Color(0.90, 0.48, 0.18, 1.0)
 const COLOR_HELMET_ASSISTANT: Color = Color(0.82, 0.62, 0.34, 1.0)
 const COLOR_HELMET_MG: Color = Color(0.72, 0.34, 0.85, 1.0)
 const COLOR_HELMET_RIFLEMAN: Color = Color(0.32, 0.68, 0.44, 1.0)
+const COLOR_HELMET_DRIVER: Color = Color(0.26, 0.78, 0.86, 1.0)
+const COLOR_HELMET_GUNNER: Color = Color(0.92, 0.32, 0.56, 1.0)
+const COLOR_HELMET_SNIPER: Color = Color(0.88, 0.96, 1.0, 1.0)
 const COLOR_HELMET_ENEMY: Color = Color(0.78, 0.22, 0.22, 1.0)
+
+const TURRET_TURN_SPEED: float = 5.5
 
 @export var collision_layer_when_visible: int = 2
 @export var model_scene: PackedScene = null
@@ -54,11 +60,16 @@ var _is_inactive_material_applied: bool = false
 
 var _last_position_xz: Vector2 = Vector2.ZERO
 var _has_last_position: bool = false
+var _turret_node: Node3D = null
+var _turret_parent_yaw_offset_rad: float = 0.0
+var _aim_direction_xz: Vector2 = Vector2(0.0, -1.0)
 
 
 func _ready() -> void:
 	if model_scene != null:
 		mount_model_scene(model_scene)
+	else:
+		_refresh_turret_node()
 
 
 func mount_model_scene(scene: PackedScene) -> bool:
@@ -79,6 +90,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 
 	if scene == null:
 		_set_fallback_children_visible(true)
+		_refresh_turret_node()
 		return false
 
 	var instance: Node = scene.instantiate()
@@ -86,6 +98,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 		if instance != null:
 			instance.queue_free()
 		_set_fallback_children_visible(true)
+		_refresh_turret_node()
 		return false
 
 	_set_fallback_children_visible(false)
@@ -106,11 +119,43 @@ func mount_model_scene(scene: PackedScene) -> bool:
 	_fit_and_ground_custom_model(mount)
 	_cache_materials_recursive(mount)
 	_setup_optional_animation_player(mount)
+	_refresh_turret_node()
 	return true
 
 
 func has_custom_model() -> bool:
 	return _has_custom_model
+
+
+func has_turret_node() -> bool:
+	return _turret_node != null and is_instance_valid(_turret_node)
+
+
+func get_turret_yaw_rad() -> float:
+	if not has_turret_node():
+		return 0.0
+	return _turret_node.rotation.y
+
+
+func set_aim_direction(dir_xz: Vector2, delta: float = -1.0) -> void:
+	if dir_xz.length_squared() <= 0.0001:
+		return
+	_aim_direction_xz = dir_xz.normalized()
+	if not has_turret_node() or visual_root == null:
+		return
+
+	var target_world_yaw: float = atan2(-_aim_direction_xz.x, -_aim_direction_xz.y)
+	var parent_yaw: float = visual_root.rotation.y + _turret_parent_yaw_offset_rad
+	var local_target_yaw: float = wrapf(target_world_yaw - parent_yaw, -PI, PI)
+
+	if delta > 0.0:
+		_turret_node.rotation.y = lerp_angle(
+			_turret_node.rotation.y,
+			local_target_yaw,
+			clampf(delta * TURRET_TURN_SPEED, 0.0, 1.0)
+		)
+	else:
+		_turret_node.rotation.y = local_target_yaw
 
 
 func get_visual_aabb() -> AABB:
@@ -504,6 +549,38 @@ func _get_inactive_material() -> StandardMaterial3D:
 	return _inactive_material
 
 
+func _refresh_turret_node() -> void:
+	_turret_node = null
+	_turret_parent_yaw_offset_rad = 0.0
+	if visual_root == null:
+		return
+
+	var search_root: Node = _custom_model_mount if (_has_custom_model and _custom_model_mount != null) else visual_root
+	var exact: Node3D = _find_named_node3d_recursive(search_root, "turret", true)
+	if exact != null:
+		_turret_node = exact
+	else:
+		_turret_node = _find_named_node3d_recursive(search_root, "turret", false)
+
+	if _turret_node != null and _has_custom_model:
+		_turret_parent_yaw_offset_rad = deg_to_rad(model_yaw_offset_deg)
+
+
+func _find_named_node3d_recursive(node: Node, pattern_lower: String, exact_match: bool) -> Node3D:
+	if node == null:
+		return null
+	for child: Node in node.get_children():
+		if child is Node3D:
+			var lower_name: String = child.name.to_lower()
+			var matched: bool = (lower_name == pattern_lower) if exact_match else lower_name.contains(pattern_lower)
+			if matched:
+				return child as Node3D
+		var nested: Node3D = _find_named_node3d_recursive(child, pattern_lower, exact_match)
+		if nested != null:
+			return nested
+	return null
+
+
 func _is_movable_unit(entity: TacticalEntityData) -> bool:
 	return (
 		entity.entity_type == TacticalTypes.EntityType.SOLDIER
@@ -512,18 +589,30 @@ func _is_movable_unit(entity: TacticalEntityData) -> bool:
 	)
 
 
-func _get_role_color(entity: TacticalEntityData) -> Color:
-	if entity.faction == TacticalTypes.Faction.ENEMY:
+static func get_role_color_for(role: TacticalTypes.SoldierRole, faction: TacticalTypes.Faction) -> Color:
+	if faction == TacticalTypes.Faction.ENEMY:
 		return COLOR_HELMET_ENEMY
 
-	match entity.soldier_role:
+	match role:
 		TacticalTypes.SoldierRole.SQUAD_LEADER:
 			return COLOR_HELMET_LEADER
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return COLOR_HELMET_SENIOR_RIFLEMAN
 		TacticalTypes.SoldierRole.GRENADIER:
 			return COLOR_HELMET_GRENADIER
 		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
 			return COLOR_HELMET_ASSISTANT
 		TacticalTypes.SoldierRole.MACHINE_GUNNER:
 			return COLOR_HELMET_MG
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return COLOR_HELMET_DRIVER
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return COLOR_HELMET_GUNNER
+		TacticalTypes.SoldierRole.SNIPER:
+			return COLOR_HELMET_SNIPER
 		_:
 			return COLOR_HELMET_RIFLEMAN
+
+
+func _get_role_color(entity: TacticalEntityData) -> Color:
+	return get_role_color_for(entity.soldier_role, entity.faction)

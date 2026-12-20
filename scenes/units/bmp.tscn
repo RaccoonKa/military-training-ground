@@ -54,12 +54,14 @@ model_target_size = 6.7
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
 mesh = SubResource("BoxMesh_hull")
 
-[node name="TurretMesh" type="MeshInstance3D" parent="VisualRoot"]
+[node name="Turret" type="Node3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, -0.3)
+
+[node name="TurretMesh" type="MeshInstance3D" parent="VisualRoot/Turret"]
 mesh = SubResource("BoxMesh_turret")
 
-[node name="BarrelMesh" type="MeshInstance3D" parent="VisualRoot"]
-transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 1.75, -2.35)
+[node name="BarrelMesh" type="MeshInstance3D" parent="VisualRoot/Turret"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.03, -2.05)
 mesh = SubResource("CylinderMesh_barrel")
 
 [node name="LeftTrack" type="MeshInstance3D" parent="VisualRoot"]

@@ -36,6 +36,19 @@ func _ready() -> void:
 	_rebuild_ground(Vector2(260.0, 260.0), Vector2(130.0, 158.0))
 
 
+func _process(delta: float) -> void:
+	if _battle_state == null or _simulation == null:
+		return
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		if not entity.is_active or not VehicleProfiles.is_vehicle(entity.entity_type):
+			continue
+		var view: TacticalEntityView3D = _entity_views.get(entity.id, null)
+		if view == null or not is_instance_valid(view) or not view.visible:
+			continue
+		var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(entity.id)
+		view.set_aim_direction(aim_dir, delta)
+
+
 func bind_battle_state(state: BattleState) -> void:
 	if _battle_state != null:
 		_disconnect_battle_state(_battle_state)
@@ -282,6 +295,8 @@ func _update_single_view(entity: TacticalEntityData) -> void:
 	var show_radius: bool = _should_show_effect_radii()
 	var surface_y: float = _sample_surface_y(entity.position_xz)
 	view.apply_data(entity, is_selected, show_undetected, show_radius, surface_y)
+	if _simulation != null and VehicleProfiles.is_vehicle(entity.entity_type) and entity.is_active:
+		view.set_aim_direction(_simulation.get_vehicle_aim_direction(entity.id), -1.0)
 	_update_single_animation(view, entity)
 
 
@@ -389,6 +404,34 @@ func _rebuild_destinations_mesh() -> void:
 		vertices.append(end_pos + Vector3(-marker_size, 0.0, marker_size))
 		vertices.append(end_pos + Vector3(marker_size, 0.0, -marker_size))
 
+	# Draw subtle ground aim vector for the currently selected active vehicle
+	if _simulation != null and _battle_state.selected_entity_id != BattleState.NO_SELECTION:
+		var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
+		if selected != null and selected.is_active and VehicleProfiles.is_vehicle(selected.entity_type):
+			var is_visible_sel: bool = not (
+				selected.faction == TacticalTypes.Faction.ENEMY
+				and not selected.is_detected
+				and not show_undetected
+			)
+			if is_visible_sel:
+				var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(selected.id)
+				if aim_dir.length_squared() > 0.0001:
+					var norm_aim: Vector2 = aim_dir.normalized()
+					var aim_len: float = 12.0
+					var p_start: Vector2 = selected.position_xz
+					var p_end: Vector2 = selected.position_xz + norm_aim * aim_len
+					var y_start: float = _sample_surface_y(p_start) + 0.28
+					var y_end: float = _sample_surface_y(p_end) + 0.28
+					vertices.append(Vector3(p_start.x, y_start, p_start.y))
+					vertices.append(Vector3(p_end.x, y_end, p_end.y))
+					var perp: Vector2 = Vector2(-norm_aim.y, norm_aim.x)
+					var p_left: Vector2 = p_end - norm_aim * 1.6 + perp * 0.9
+					var p_right: Vector2 = p_end - norm_aim * 1.6 - perp * 0.9
+					vertices.append(Vector3(p_end.x, y_end, p_end.y))
+					vertices.append(Vector3(p_left.x, _sample_surface_y(p_left) + 0.28, p_left.y))
+					vertices.append(Vector3(p_end.x, y_end, p_end.y))
+					vertices.append(Vector3(p_right.x, _sample_surface_y(p_right) + 0.28, p_right.y))
+
 	if vertices.is_empty():
 		destinations_mesh_instance.mesh = null
 		return
@@ -481,6 +524,7 @@ func _on_entity_removed(entity_id: int) -> void:
 
 func _on_selection_changed(_selected_id: int) -> void:
 	_refresh_all_entity_views()
+	_rebuild_destinations_mesh()
 
 
 func _on_simulation_running_changed(_running: bool) -> void:
