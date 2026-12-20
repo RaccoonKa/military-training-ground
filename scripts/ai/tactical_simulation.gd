@@ -9,6 +9,11 @@ enum AiState {
 	WATCHING,
 }
 
+enum SimulationMode {
+	AI_VS_AI,
+	PLAYER_VS_AI,
+}
+
 const SPEED_SOLDIER: float = 3.2
 const SPEED_BTR: float = 7.5
 const SPEED_BMP: float = 6.5
@@ -24,19 +29,22 @@ const ALLY_PATROL_OFFSET_X: float = 0.75
 const ALLY_PATROL_SPEED_FACTOR: float = 0.35
 const ALLY_HOME_RETURN_THRESHOLD: float = 2.0
 const ALLY_WATCH_RADIUS: float = 68.0
-const ENEMY_DEFAULT_TRENCH_X: float = 130.0
-const ENEMY_DEFAULT_TRENCH_Z: float = 158.0
-const ENEMY_TRENCH_HALF_SPAN_X: float = 40.0
 
 signal running_changed(running: bool)
 signal event_logged(message: String)
+signal simulation_mode_changed(mode: SimulationMode)
 
 var is_running: bool = false
+var simulation_mode: SimulationMode = SimulationMode.PLAYER_VS_AI
 
 var _battle_state: BattleState = null
 var _home_positions: Dictionary[int, Vector2] = {}
 var _ai_states: Dictionary[int, AiState] = {}
 var _patrol_directions: Dictionary[int, float] = {}
+
+var _knowledge: AiKnowledge = AiKnowledge.new()
+var _tactical_grid: TacticalGrid = TacticalGrid.new()
+var _enemy_controller: EnemyAiController = EnemyAiController.new()
 
 
 func _process(delta: float) -> void:
@@ -53,8 +61,9 @@ func bind_battle_state(state: BattleState) -> void:
 	if _battle_state != null:
 		_battle_state.scenario_loaded.connect(_on_scenario_loaded)
 		_battle_state.entity_added.connect(_on_entity_added)
+		_battle_state.entity_updated.connect(_on_entity_updated)
 		_battle_state.entity_removed.connect(_on_entity_removed)
-		_register_all_entities()
+		_rebuild_all_state()
 	else:
 		_clear_internal_state()
 
@@ -78,6 +87,59 @@ func toggle_running() -> void:
 		pause()
 	else:
 		start()
+
+
+func set_simulation_mode(mode: SimulationMode) -> void:
+	var changed: bool = simulation_mode != mode
+	simulation_mode = mode
+
+	if _battle_state != null:
+		for entity: TacticalEntityData in _battle_state.get_all_entities():
+			if not entity.is_active or not _is_movable_unit(entity):
+				continue
+			if mode == SimulationMode.AI_VS_AI:
+				_battle_state.set_control_mode(entity.id, TacticalTypes.ControlMode.AUTONOMOUS)
+			else:
+				if entity.faction == TacticalTypes.Faction.ENEMY:
+					_battle_state.set_control_mode(entity.id, TacticalTypes.ControlMode.AUTONOMOUS)
+				else:
+					_battle_state.set_control_mode(entity.id, TacticalTypes.ControlMode.MANUAL)
+					if not entity.has_destination:
+						_ai_states[entity.id] = AiState.IDLE
+
+	if changed:
+		simulation_mode_changed.emit(simulation_mode)
+
+
+func set_enemy_learn_exploded_mines(enabled: bool) -> void:
+	_knowledge.set_enemy_learn_exploded_mines(enabled)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
+
+
+func set_enemy_sees_all_mines(enabled: bool) -> void:
+	_knowledge.set_enemy_sees_all_mines(enabled)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
+
+
+func get_ai_knowledge() -> AiKnowledge:
+	return _knowledge
+
+
+func get_tactical_grid() -> TacticalGrid:
+	return _tactical_grid
+
+
+func get_enemy_path(entity_id: int) -> PackedVector2Array:
+	return _enemy_controller.get_entity_path(entity_id)
+
+
+func find_path_for_faction(
+	faction: TacticalTypes.Faction,
+	from_xz: Vector2,
+	to_xz: Vector2
+) -> PackedVector2Array:
+	_tactical_grid.rebuild_faction(faction, _knowledge)
+	return _tactical_grid.find_path(faction, from_xz, to_xz)
 
 
 func get_ai_state(entity_id: int) -> AiState:
@@ -112,6 +174,8 @@ func step_simulation(delta: float) -> void:
 	if _battle_state == null or delta <= 0.0:
 		return
 
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
+
 	var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
 	_update_detection(entities)
 	_update_units_movement(entities, delta)
@@ -140,7 +204,7 @@ func _update_detection(entities: Array[TacticalEntityData]) -> void:
 func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -> void:
 	var active_wires: Array[TacticalEntityData] = []
 	var detected_enemies: Array[TacticalEntityData] = []
-	var trench_target: Vector2 = Vector2(ENEMY_DEFAULT_TRENCH_X, ENEMY_DEFAULT_TRENCH_Z)
+	var trench_target_z: float = -1.0
 
 	for entity: TacticalEntityData in entities:
 		if not entity.is_active:
@@ -148,7 +212,7 @@ func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -
 		if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE and entity.effect_radius > 0.0:
 			active_wires.append(entity)
 		elif entity.entity_type == TacticalTypes.EntityType.TRENCH and entity.faction == TacticalTypes.Faction.ALLY:
-			trench_target = entity.position_xz
+			trench_target_z = entity.position_xz.y
 		elif entity.faction == TacticalTypes.Faction.ENEMY and entity.is_detected and _is_movable_unit(entity):
 			detected_enemies.append(entity)
 
@@ -168,7 +232,12 @@ func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -
 		var slow_mult: float = _get_wire_speed_multiplier(entity, active_wires)
 		var move_step: float = base_speed * slow_mult * delta
 
-		# Priority 1: Explicit manual destination (applies to both MANUAL and AUTONOMOUS)
+		# AUTONOMOUS enemies always navigate via EnemyAiController + TacticalGrid
+		if entity.faction == TacticalTypes.Faction.ENEMY and entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS:
+			_step_autonomous_enemy(entity, move_step, map_size, trench_target_z)
+			continue
+
+		# Priority 1: Explicit manual destination (allies or MANUAL enemies)
 		if entity.has_destination:
 			_ai_states[entity.id] = AiState.MOVING
 			var target_xz: Vector2 = entity.destination_xz.clamp(Vector2.ZERO, map_size)
@@ -179,16 +248,13 @@ func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -
 				event_logged.emit("Цель достигнута: %s" % entity.display_name)
 			continue
 
-		# Priority 2: MANUAL mode without destination stays idle
+		# Priority 2: MANUAL mode without destination stays strictly in place
 		if entity.control_mode == TacticalTypes.ControlMode.MANUAL:
 			_ai_states[entity.id] = AiState.IDLE
 			continue
 
-		# Priority 3: AUTONOMOUS behavior
-		if entity.faction == TacticalTypes.Faction.ALLY:
-			_step_autonomous_ally(entity, move_step, map_size, detected_enemies)
-		else:
-			_step_autonomous_enemy(entity, move_step, map_size, trench_target)
+		# Priority 3: AUTONOMOUS ally behavior
+		_step_autonomous_ally(entity, move_step, map_size, detected_enemies)
 
 
 func _step_autonomous_ally(
@@ -199,18 +265,15 @@ func _step_autonomous_ally(
 ) -> void:
 	var home_xz: Vector2 = _home_positions.get(entity.id, entity.position_xz)
 
-	# Return to home position if displaced far from initial post
 	if entity.position_xz.distance_to(home_xz) > ALLY_HOME_RETURN_THRESHOLD:
 		_ai_states[entity.id] = AiState.PATROL
 		_move_towards(entity, home_xz, move_step, map_size)
 		return
 
-	# Switch to WATCHING if a detected enemy is within watch range
 	if _has_enemy_in_range(entity.position_xz, detected_enemies, ALLY_WATCH_RADIUS):
 		_ai_states[entity.id] = AiState.WATCHING
 		return
 
-	# Subtle trench patrol along X for soldiers
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 		_ai_states[entity.id] = AiState.PATROL
 		var dir: float = _patrol_directions.get(entity.id, 1.0)
@@ -229,24 +292,27 @@ func _step_autonomous_enemy(
 	entity: TacticalEntityData,
 	move_step: float,
 	map_size: Vector2,
-	trench_target: Vector2
+	trench_target_z: float
 ) -> void:
-	var home_xz: Vector2 = _home_positions.get(entity.id, entity.position_xz)
-	var min_x: float = maxf(trench_target.x - ENEMY_TRENCH_HALF_SPAN_X, 0.0)
-	var max_x: float = minf(trench_target.x + ENEMY_TRENCH_HALF_SPAN_X, map_size.x)
-	var target_x: float = clampf(
-		lerpf(home_xz.x, trench_target.x, 0.15),
-		min_x,
-		max_x
-	)
-	var advance_target: Vector2 = Vector2(target_x, trench_target.y).clamp(Vector2.ZERO, map_size)
+	var waypoint: Vector2 = _enemy_controller.get_next_waypoint(entity, _tactical_grid, trench_target_z)
+	var final_goal: Vector2 = _enemy_controller.get_entity_goal(entity.id)
 
-	if entity.position_xz.distance_to(advance_target) <= ARRIVAL_THRESHOLD:
-		_ai_states[entity.id] = AiState.WATCHING
+	if entity.position_xz.distance_to(final_goal) <= ARRIVAL_THRESHOLD:
+		if entity.has_destination:
+			_battle_state.clear_destination(entity.id)
+			_ai_states[entity.id] = AiState.IDLE
+			event_logged.emit("Цель достигнута: %s" % entity.display_name)
+		else:
+			_ai_states[entity.id] = AiState.WATCHING
 		return
 
-	_ai_states[entity.id] = AiState.ADVANCE
-	_move_towards(entity, advance_target, move_step, map_size)
+	_ai_states[entity.id] = AiState.MOVING if entity.has_destination else AiState.ADVANCE
+	_move_towards(entity, waypoint, move_step, map_size)
+
+	if entity.has_destination and entity.position_xz.distance_to(final_goal) <= ARRIVAL_THRESHOLD:
+		_battle_state.clear_destination(entity.id)
+		_ai_states[entity.id] = AiState.IDLE
+		event_logged.emit("Цель достигнута: %s" % entity.display_name)
 
 
 func _update_mines(entities: Array[TacticalEntityData]) -> void:
@@ -268,9 +334,14 @@ func _update_mines(entities: Array[TacticalEntityData]) -> void:
 			if not enemy.is_active:
 				continue
 			if enemy.position_xz.distance_to(mine.position_xz) <= mine.effect_radius:
+				var detonation_pos: Vector2 = mine.position_xz
+				var detonation_radius: float = mine.effect_radius
 				_battle_state.set_entity_active(mine.id, false)
 				_battle_state.set_entity_active(enemy.id, false)
 				_ai_states[enemy.id] = AiState.IDLE
+				_enemy_controller.clear_entity(enemy.id)
+				_knowledge.record_detonation(detonation_pos, detonation_radius)
+				_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 				event_logged.emit("Мина сработала: %s (%s)" % [mine.display_name, enemy.display_name])
 				break
 
@@ -355,14 +426,22 @@ func _clear_internal_state() -> void:
 	_home_positions.clear()
 	_ai_states.clear()
 	_patrol_directions.clear()
+	_enemy_controller.clear_all()
+	_knowledge.rebuild_from_state(null)
 
 
-func _register_all_entities() -> void:
+func _rebuild_all_state() -> void:
 	_clear_internal_state()
 	if _battle_state == null:
 		return
+
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
 		_register_entity(entity)
+
+	_knowledge.rebuild_from_state(_battle_state)
+	_tactical_grid.configure(_get_map_size_xz())
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 
 
 func _register_entity(entity: TacticalEntityData) -> void:
@@ -371,6 +450,8 @@ func _register_entity(entity: TacticalEntityData) -> void:
 	_home_positions[entity.id] = entity.position_xz
 	_ai_states[entity.id] = AiState.IDLE
 	_patrol_directions[entity.id] = 1.0 if (entity.id % 2 == 0) else -1.0
+	if entity.faction == TacticalTypes.Faction.ENEMY and _is_movable_unit(entity):
+		_enemy_controller.set_home_x(entity.id, entity.position_xz.x)
 
 
 func _disconnect_battle_state(state: BattleState) -> void:
@@ -378,19 +459,32 @@ func _disconnect_battle_state(state: BattleState) -> void:
 		state.scenario_loaded.disconnect(_on_scenario_loaded)
 	if state.entity_added.is_connected(_on_entity_added):
 		state.entity_added.disconnect(_on_entity_added)
+	if state.entity_updated.is_connected(_on_entity_updated):
+		state.entity_updated.disconnect(_on_entity_updated)
 	if state.entity_removed.is_connected(_on_entity_removed):
 		state.entity_removed.disconnect(_on_entity_removed)
 
 
 func _on_scenario_loaded() -> void:
-	_register_all_entities()
+	_rebuild_all_state()
 
 
 func _on_entity_added(entity: TacticalEntityData) -> void:
 	_register_entity(entity)
+	_knowledge.sync_entity(entity)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
+
+
+func _on_entity_updated(entity: TacticalEntityData) -> void:
+	_knowledge.sync_entity(entity)
 
 
 func _on_entity_removed(entity_id: int) -> void:
 	_home_positions.erase(entity_id)
 	_ai_states.erase(entity_id)
 	_patrol_directions.erase(entity_id)
+	_enemy_controller.clear_entity(entity_id)
+	_knowledge.remove_entity(entity_id)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
+	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
