@@ -7,6 +7,7 @@ enum AiState {
 	PATROL,
 	ADVANCE,
 	WATCHING,
+	ENGAGING,
 }
 
 enum SimulationMode {
@@ -31,6 +32,8 @@ const ALLY_WATCH_RADIUS: float = 68.0
 signal running_changed(running: bool)
 signal event_logged(message: String)
 signal simulation_mode_changed(mode: SimulationMode)
+signal shot_fired(attacker_id: int, target_id: int, from_xz: Vector2, to_xz: Vector2, weapon_kind: int, hit: bool, damage: float)
+signal entity_damaged(entity_id: int, hp: float, max_hp: float)
 
 var is_running: bool = false
 var simulation_mode: SimulationMode = SimulationMode.PLAYER_VS_AI
@@ -44,6 +47,7 @@ var _tactical_grid: TacticalGrid = TacticalGrid.new()
 var _enemy_controller: EnemyAiController = EnemyAiController.new()
 var _ally_controller: AllyAiController = AllyAiController.new()
 var _vehicle_controller: VehicleAiController = VehicleAiController.new()
+var _combat_controller: CombatController = CombatController.new()
 
 
 func _process(delta: float) -> void:
@@ -183,11 +187,53 @@ func get_vehicle_path(entity_id: int) -> PackedVector2Array:
 
 
 func get_vehicle_aim_direction(entity_id: int) -> Vector2:
+	if _battle_state != null:
+		var combat_target_id: int = _combat_controller.get_combat_target_id(entity_id)
+		if combat_target_id != BattleState.NO_SELECTION:
+			var shooter: TacticalEntityData = _battle_state.get_entity(entity_id)
+			var target: TacticalEntityData = _battle_state.get_entity(combat_target_id)
+			if shooter != null and target != null and target.is_active:
+				var diff: Vector2 = target.position_xz - shooter.position_xz
+				if diff.length_squared() > 0.0001:
+					return diff.normalized()
 	return _vehicle_controller.get_aim_direction(entity_id)
 
 
 func get_vehicle_controller() -> VehicleAiController:
 	return _vehicle_controller
+
+
+func set_combat_enabled(enabled: bool) -> void:
+	_combat_controller.combat_enabled = enabled
+
+
+func is_combat_enabled() -> bool:
+	return _combat_controller.combat_enabled
+
+
+func set_manual_units_return_fire(enabled: bool) -> void:
+	_combat_controller.manual_units_return_fire = enabled
+
+
+func is_manual_units_return_fire() -> bool:
+	return _combat_controller.manual_units_return_fire
+
+
+func get_combat_target_id(entity_id: int) -> int:
+	return _combat_controller.get_combat_target_id(entity_id)
+
+
+func get_weapon_display_name(entity_id: int) -> String:
+	if _battle_state == null:
+		return "Нет"
+	var entity: TacticalEntityData = _battle_state.get_entity(entity_id)
+	if entity == null:
+		return "Нет"
+	return WeaponProfiles.get_profile_for_entity(entity).display_name
+
+
+func get_combat_controller() -> CombatController:
+	return _combat_controller
 
 
 func find_path_for_faction(
@@ -223,6 +269,8 @@ static func format_ai_state(state: AiState) -> String:
 			return "Наступление"
 		AiState.WATCHING:
 			return "Наблюдение"
+		AiState.ENGAGING:
+			return "Ведёт огонь"
 		_:
 			return "Ожидание"
 
@@ -261,6 +309,69 @@ func step_simulation(delta: float) -> void:
 	_update_units_movement(entities, delta, trench_target_z)
 	_update_detection(entities)
 	_update_mines(entities, trench_target_z)
+	_update_combat(entities, delta)
+
+
+func _update_combat(entities: Array[TacticalEntityData], delta: float) -> void:
+	var priority_targets: Dictionary[int, int] = {}
+	for entity: TacticalEntityData in entities:
+		if entity == null or not entity.is_active:
+			continue
+		if VehicleProfiles.is_vehicle(entity.entity_type):
+			var vt: int = _vehicle_controller.get_priority_target(entity.id)
+			if vt != BattleState.NO_SELECTION:
+				priority_targets[entity.id] = vt
+		elif entity.entity_type == TacticalTypes.EntityType.SOLDIER and entity.faction == TacticalTypes.Faction.ALLY:
+			var at: int = _ally_controller.get_priority_target(entity.id)
+			if at != BattleState.NO_SELECTION:
+				priority_targets[entity.id] = at
+
+	var result: Dictionary = _combat_controller.step_combat(
+		delta,
+		_battle_state,
+		entities,
+		_knowledge,
+		_ai_states,
+		priority_targets
+	)
+
+	for entity: TacticalEntityData in entities:
+		if entity == null or not _is_movable_unit(entity):
+			continue
+		if not entity.is_active:
+			_ai_states[entity.id] = AiState.IDLE
+			continue
+		if _combat_controller.get_combat_target_id(entity.id) != BattleState.NO_SELECTION:
+			var cur_state: AiState = _ai_states.get(entity.id, AiState.IDLE)
+			if cur_state != AiState.MOVING and cur_state != AiState.ADVANCE:
+				_ai_states[entity.id] = AiState.ENGAGING
+
+	var damaged_list: Array = result["damaged"] as Array
+	for dmg_entry_var: Variant in damaged_list:
+		var dmg_entry: Dictionary = dmg_entry_var as Dictionary
+		entity_damaged.emit(
+			int(dmg_entry["entity_id"]),
+			float(dmg_entry["hp"]),
+			float(dmg_entry["max_hp"])
+		)
+
+	var shot_list: Array = result["shots"] as Array
+	for shot_var: Variant in shot_list:
+		var shot: Dictionary = shot_var as Dictionary
+		shot_fired.emit(
+			int(shot["attacker_id"]),
+			int(shot["target_id"]),
+			shot["from_xz"] as Vector2,
+			shot["to_xz"] as Vector2,
+			int(shot["weapon_kind"]),
+			bool(shot["hit"]),
+			float(shot["damage"])
+		)
+
+	var combat_events: PackedStringArray = result["events"] as PackedStringArray
+	for msg: String in combat_events:
+		if not msg.is_empty():
+			event_logged.emit(msg)
 
 
 func _find_trench_target_z(entities: Array[TacticalEntityData]) -> float:
@@ -547,6 +658,7 @@ func _update_mines(entities: Array[TacticalEntityData], trench_target_z: float) 
 				_ai_states[enemy.id] = AiState.IDLE
 				_enemy_controller.clear_entity(enemy.id)
 				_vehicle_controller.clear_entity(enemy.id)
+				_combat_controller.clear_entity(enemy.id)
 				_knowledge.record_detonation(detonation_pos, detonation_radius)
 				_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 				_tactical_grid.rebuild_vehicle_faction(TacticalTypes.Faction.ENEMY, _knowledge)
@@ -628,6 +740,7 @@ func _clear_internal_state() -> void:
 	_enemy_controller.clear_all()
 	_ally_controller.clear_all()
 	_vehicle_controller.clear_all()
+	_combat_controller.reset()
 	_knowledge.rebuild_from_state(null)
 
 
@@ -650,6 +763,7 @@ func _rebuild_all_state() -> void:
 func _register_entity(entity: TacticalEntityData) -> void:
 	if entity == null:
 		return
+	entity.ensure_default_combat_stats()
 	_home_positions[entity.id] = entity.position_xz
 	_ai_states[entity.id] = AiState.IDLE
 	if VehicleProfiles.is_vehicle(entity.entity_type):
@@ -694,6 +808,7 @@ func _on_entity_removed(entity_id: int) -> void:
 	_enemy_controller.clear_entity(entity_id)
 	_ally_controller.clear_entity(entity_id)
 	_vehicle_controller.clear_entity(entity_id)
+	_combat_controller.clear_entity(entity_id)
 	_knowledge.remove_entity(entity_id)
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ALLY, _knowledge)
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
