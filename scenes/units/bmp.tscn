@@ -45,6 +45,8 @@ ring_segments = 8
 
 [node name="Bmp" type="Node3D"]
 script = ExtResource("1_view")
+model_fit_axis = 2
+model_target_size = 6.7
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

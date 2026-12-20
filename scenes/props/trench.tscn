@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
 
@@ -13,6 +13,27 @@ roughness = 0.98
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_wood"]
 albedo_color = Color(0.32, 0.24, 0.16, 1)
 roughness = 0.9
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sandbag"]
+albedo_color = Color(0.56, 0.50, 0.37, 1)
+roughness = 0.98
+specular_mode = 2
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_duckboard"]
+albedo_color = Color(0.36, 0.28, 0.19, 1)
+roughness = 0.94
+
+[sub_resource type="BoxMesh" id="BoxMesh_sandbag"]
+material = SubResource("StandardMaterial3D_sandbag")
+size = Vector3(2.8, 0.30, 0.56)
+
+[sub_resource type="BoxMesh" id="BoxMesh_post"]
+material = SubResource("StandardMaterial3D_wood")
+size = Vector3(0.14, 0.94, 0.16)
+
+[sub_resource type="BoxMesh" id="BoxMesh_duckboard"]
+material = SubResource("StandardMaterial3D_duckboard")
+size = Vector3(35.2, 0.08, 1.05)
 
 [sub_resource type="BoxMesh" id="BoxMesh_floor"]
 material = SubResource("StandardMaterial3D_floor")
@@ -82,6 +103,98 @@ mesh = SubResource("BoxMesh_revetment")
 [node name="RearRevetment" type="MeshInstance3D" parent="VisualRoot"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.42, 1.68)
 mesh = SubResource("BoxMesh_revetment")
+
+[node name="DuckboardFloor" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.10, 0.2)
+mesh = SubResource("BoxMesh_duckboard")
+
+[node name="FiringStep" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, -1.12)
+mesh = SubResource("BoxMesh_duckboard")
+
+[node name="SandbagRow1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.0, 1.18, -2.1)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -11.2, 1.20, -2.18)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow3" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7.4, 1.18, -2.08)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow4" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.6, 1.22, -2.16)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow5" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.2, 1.18, -2.10)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow6" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4.0, 1.21, -2.18)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow7" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7.8, 1.18, -2.08)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow8" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11.6, 1.20, -2.16)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="SandbagRow9" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.2, 1.18, -2.10)
+mesh = SubResource("BoxMesh_sandbag")
+
+[node name="PostF1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostF2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostF3" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostF4" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostF5" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostF6" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.0, 0.50, -1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR1" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -15.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR2" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR3" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -3.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR4" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR5" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 9.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
+
+[node name="PostR6" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 15.0, 0.46, 1.60)
+mesh = SubResource("BoxMesh_post")
 
 [node name="HitArea" type="Area3D" parent="."]
 collision_layer = 4

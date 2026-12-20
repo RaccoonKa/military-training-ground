@@ -25,6 +25,7 @@ var show_undetected: bool = false
 var interaction_mode: MinimapView.InteractionMode = MinimapView.InteractionMode.SELECT
 
 var _battle_state: BattleState = null
+var _simulation: TacticalSimulation = null
 var _entity_views: Dictionary[int, TacticalEntityView3D] = {}
 var _placed_mine_index: int = 1
 var _placed_wire_index: int = 1
@@ -47,6 +48,17 @@ func bind_battle_state(state: BattleState) -> void:
 		_battle_state.selection_changed.connect(_on_selection_changed)
 
 	_rebuild_all_entities()
+
+
+func bind_simulation(simulation: TacticalSimulation) -> void:
+	if _simulation != null and _simulation.running_changed.is_connected(_on_simulation_running_changed):
+		_simulation.running_changed.disconnect(_on_simulation_running_changed)
+
+	_simulation = simulation
+	if _simulation != null:
+		_simulation.running_changed.connect(_on_simulation_running_changed)
+
+	_refresh_all_animations()
 
 
 func set_show_undetected(enabled: bool) -> void:
@@ -257,6 +269,25 @@ func _update_single_view(entity: TacticalEntityData) -> void:
 	var is_selected: bool = _battle_state != null and _battle_state.selected_entity_id == entity.id
 	var show_radius: bool = _should_show_effect_radii()
 	view.apply_data(entity, is_selected, show_undetected, show_radius)
+	_update_single_animation(view, entity)
+
+
+func _update_single_animation(view: TacticalEntityView3D, entity: TacticalEntityData) -> void:
+	var ai_state: TacticalSimulation.AiState = TacticalSimulation.AiState.IDLE
+	var sim_running: bool = false
+	if _simulation != null:
+		ai_state = _simulation.get_ai_state(entity.id)
+		sim_running = _simulation.is_running
+	view.update_animation(ai_state, sim_running, entity.is_active)
+
+
+func _refresh_all_animations() -> void:
+	if _battle_state == null:
+		return
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		var view: TacticalEntityView3D = _entity_views.get(entity.id, null)
+		if view != null and is_instance_valid(view):
+			_update_single_animation(view, entity)
 
 
 func _refresh_all_entity_views() -> void:
@@ -425,3 +456,7 @@ func _on_entity_removed(entity_id: int) -> void:
 
 func _on_selection_changed(_selected_id: int) -> void:
 	_refresh_all_entity_views()
+
+
+func _on_simulation_running_changed(_running: bool) -> void:
+	_refresh_all_animations()

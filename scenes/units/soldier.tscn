@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
 
@@ -28,8 +28,22 @@ outer_radius = 0.82
 rings = 24
 ring_segments = 8
 
+[sub_resource type="TorusMesh" id="TorusMesh_faction"]
+inner_radius = 0.44
+outer_radius = 0.56
+rings = 20
+ring_segments = 6
+
+[sub_resource type="SphereMesh" id="SphereMesh_role_marker"]
+radius = 0.14
+height = 0.28
+radial_segments = 10
+rings = 6
+
 [node name="Soldier" type="Node3D"]
 script = ExtResource("1_view")
+model_fit_axis = 1
+model_target_size = 1.75
 
 [node name="VisualRoot" type="Node3D" parent="."]
 
@@ -58,3 +72,11 @@ shape = SubResource("CapsuleShape3D_hit")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
 visible = false
 mesh = SubResource("TorusMesh_sel")
+
+[node name="FactionRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.05, 0)
+mesh = SubResource("TorusMesh_faction")
+
+[node name="RoleMarker" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.04, 0)
+mesh = SubResource("SphereMesh_role_marker")

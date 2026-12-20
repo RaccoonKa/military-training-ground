@@ -53,6 +53,8 @@ ring_segments = 6
 
 [node name="Mine" type="Node3D"]
 script = ExtResource("1_view")
+model_fit_axis = 4
+model_target_size = 0.35
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

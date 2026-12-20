@@ -12,6 +12,7 @@ extends Node3D
 func _ready() -> void:
 	simulation.bind_battle_state(battle_state)
 	world_3d.bind_battle_state(battle_state)
+	world_3d.bind_simulation(simulation)
 	tactical_hud.bind_battle_state(battle_state)
 	tactical_hud.bind_simulation(simulation)
 	tactical_hud.interaction_mode_changed.connect(world_3d.set_interaction_mode)

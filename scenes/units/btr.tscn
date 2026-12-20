@@ -51,6 +51,8 @@ ring_segments = 8
 
 [node name="Btr" type="Node3D"]
 script = ExtResource("1_view")
+model_fit_axis = 2
+model_target_size = 7.5
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

@@ -20,8 +20,9 @@ ambient_light_color = Color(0.76, 0.80, 0.78, 1)
 ambient_light_energy = 0.55
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ground"]
-albedo_color = Color(0.27, 0.34, 0.23, 1)
-roughness = 0.96
+albedo_color = Color(0.24, 0.30, 0.21, 1)
+roughness = 1.0
+specular_mode = 2
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 material = SubResource("StandardMaterial3D_ground")
@@ -33,7 +34,7 @@ size = Vector3(100, 0.2, 100)
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grid"]
 transparency = 1
 shading_mode = 0
-albedo_color = Color(0.62, 0.70, 0.58, 0.28)
+albedo_color = Color(0.56, 0.64, 0.52, 0.20)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dest"]
 shading_mode = 0
