@@ -29,6 +29,7 @@ signal reset_requested()
 @onready var view_dropdown: PanelContainer = $RootMargin/OverlayRoot/ViewDropdown
 @onready var show_undetected_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowUndetectedCheck
 @onready var show_ai_paths_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowAiPathsCheck
+@onready var combat_enabled_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/CombatEnabledCheck
 @onready var show_radar_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowRadarCheck
 @onready var show_events_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowEventsCheck
 @onready var scenario_option: OptionButton = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ScenarioOption
@@ -68,6 +69,7 @@ func _ready() -> void:
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
 	show_undetected_check.toggled.connect(_on_show_undetected_toggled)
 	show_ai_paths_check.toggled.connect(_on_show_ai_paths_toggled)
+	combat_enabled_check.toggled.connect(_on_combat_enabled_toggled)
 	show_radar_check.toggled.connect(_on_show_radar_toggled)
 	show_events_check.toggled.connect(_on_show_events_toggled)
 	scenario_option.item_selected.connect(_on_scenario_option_selected)
@@ -133,11 +135,21 @@ func bind_simulation(simulation: TacticalSimulation) -> void:
 		_simulation.running_changed.connect(_on_simulation_running_changed)
 		_simulation.event_logged.connect(_on_simulation_event_logged)
 		_simulation.simulation_mode_changed.connect(_on_simulation_mode_changed)
+		_simulation.entity_damaged.connect(_on_entity_damaged)
+		if combat_enabled_check != null:
+			combat_enabled_check.set_pressed_no_signal(_simulation.is_combat_enabled())
 
 	_update_sim_toggle_button()
 	_sync_sim_mode_option()
 	_refresh_squad_list()
 	_refresh_selected_card()
+
+
+func set_combat_enabled(enabled: bool) -> void:
+	if combat_enabled_check != null:
+		combat_enabled_check.set_pressed_no_signal(enabled)
+	if _simulation != null:
+		_simulation.set_combat_enabled(enabled)
 
 
 func set_simulation_mode(mode: TacticalSimulation.SimulationMode) -> void:
@@ -345,6 +357,14 @@ func _refresh_selected_card() -> void:
 		lines.append(role_line)
 
 	if is_unit:
+		if entity.max_hp > 0.0:
+			lines.append("Здоровье: %.0f / %.0f" % [entity.hp, entity.max_hp])
+		var weapon_name: String = (
+			_simulation.get_weapon_display_name(entity.id)
+			if _simulation != null
+			else WeaponProfiles.get_profile_for_entity(entity).display_name
+		)
+		lines.append("Оружие: %s" % weapon_name)
 		lines.append("Режим: %s" % _format_control_mode(entity.control_mode))
 		lines.append("Состояние ИИ: %s" % _get_ai_state_text(entity))
 		_append_tactical_ai_details(lines, entity)
@@ -526,6 +546,8 @@ func _disconnect_simulation(simulation: TacticalSimulation) -> void:
 		simulation.event_logged.disconnect(_on_simulation_event_logged)
 	if simulation.simulation_mode_changed.is_connected(_on_simulation_mode_changed):
 		simulation.simulation_mode_changed.disconnect(_on_simulation_mode_changed)
+	if simulation.entity_damaged.is_connected(_on_entity_damaged):
+		simulation.entity_damaged.disconnect(_on_entity_damaged)
 
 
 func _sync_sim_mode_option() -> void:
@@ -630,6 +652,16 @@ func _on_show_undetected_toggled(toggled_on: bool) -> void:
 func _on_show_ai_paths_toggled(toggled_on: bool) -> void:
 	minimap_view.set_show_ai_paths(toggled_on)
 	show_ai_paths_changed.emit(toggled_on)
+
+
+func _on_combat_enabled_toggled(toggled_on: bool) -> void:
+	if _simulation != null:
+		_simulation.set_combat_enabled(toggled_on)
+
+
+func _on_entity_damaged(entity_id: int, _hp: float, _max_hp: float) -> void:
+	if _battle_state != null and _battle_state.selected_entity_id == entity_id:
+		_refresh_selected_card()
 
 
 func _on_scenario_option_selected(index: int) -> void:

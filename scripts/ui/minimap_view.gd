@@ -13,6 +13,8 @@ const CLICK_SELECT_RADIUS_PX: float = 18.0
 const MINE_EFFECT_RADIUS: float = 4.0
 const BARBED_WIRE_EFFECT_RADIUS: float = 5.0
 const SWEEP_SPEED_RAD: float = 0.85
+const TRACER_LIFETIME_2D: float = 0.25
+const MAX_ACTIVE_TRACERS_2D: int = 64
 
 const COLOR_RADAR_BG: Color = Color(0.03, 0.08, 0.06, 0.94)
 const COLOR_RADAR_RIM_OUTER: Color = Color(0.22, 0.56, 0.42, 0.92)
@@ -52,6 +54,7 @@ var _simulation: TacticalSimulation = null
 var _placed_mine_index: int = 1
 var _placed_wire_index: int = 1
 var _sweep_angle: float = -PI * 0.5
+var _active_tracers: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -60,6 +63,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_active_tracers(delta)
 	if not visible:
 		return
 	_sweep_angle = fposmod(_sweep_angle + SWEEP_SPEED_RAD * delta, TAU)
@@ -82,7 +86,12 @@ func bind_battle_state(state: BattleState) -> void:
 
 
 func bind_simulation(simulation: TacticalSimulation) -> void:
+	if _simulation != null and _simulation.shot_fired.is_connected(_on_shot_fired):
+		_simulation.shot_fired.disconnect(_on_shot_fired)
+
 	_simulation = simulation
+	if _simulation != null:
+		_simulation.shot_fired.connect(_on_shot_fired)
 	queue_redraw()
 
 
@@ -225,6 +234,9 @@ func _draw() -> void:
 				_draw_vehicle(entity)
 			elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 				_draw_soldier(entity)
+
+		# Pass 4.5: Active fading shot tracers
+		_draw_active_tracers()
 
 		# Pass 5: Selection reticle
 		var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
@@ -378,6 +390,8 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 10.0)
+	elif entity.max_hp > 0.0 and entity.hp < entity.max_hp:
+		_draw_hp_bar(center + Vector2(0.0, half_size.y + 4.0), 26.0, 3.0, entity.hp / entity.max_hp)
 
 
 func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_meter: float) -> void:
@@ -429,6 +443,72 @@ func _draw_soldier(entity: TacticalEntityData) -> void:
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 7.5)
+	elif entity.max_hp > 0.0 and entity.hp < entity.max_hp:
+		_draw_hp_bar(center + Vector2(0.0, radius + 3.5), 18.0, 2.5, entity.hp / entity.max_hp)
+
+
+func _draw_hp_bar(center: Vector2, width: float, height: float, ratio: float) -> void:
+	var clamped_ratio: float = clampf(ratio, 0.0, 1.0)
+	var bg_rect: Rect2 = Rect2(center - Vector2(width * 0.5, height * 0.5), Vector2(width, height))
+	draw_rect(bg_rect, Color(0.06, 0.08, 0.07, 0.88), true)
+	var fill_color: Color = Color(0.28, 0.88, 0.44, 0.95)
+	if clamped_ratio <= 0.30:
+		fill_color = Color(0.95, 0.28, 0.24, 0.95)
+	elif clamped_ratio <= 0.60:
+		fill_color = Color(0.96, 0.80, 0.24, 0.95)
+	var fill_rect: Rect2 = Rect2(bg_rect.position, Vector2(width * clamped_ratio, height))
+	draw_rect(fill_rect, fill_color, true)
+
+
+func _draw_active_tracers() -> void:
+	for entry: Dictionary in _active_tracers:
+		var ttl: float = float(entry["ttl"])
+		var max_ttl: float = maxf(float(entry["max_ttl"]), 0.001)
+		var alpha: float = clampf(ttl / max_ttl, 0.0, 1.0)
+		var base_col: Color = entry["color"] as Color
+		var col: Color = Color(base_col.r, base_col.g, base_col.b, alpha * 0.90)
+		var p0: Vector2 = world_xz_to_local(entry["from_xz"] as Vector2)
+		var p1: Vector2 = world_xz_to_local(entry["to_xz"] as Vector2)
+		draw_line(p0, p1, col, 1.5, true)
+		if bool(entry["hit"]):
+			draw_circle(p1, 2.4, col)
+
+
+func _update_active_tracers(delta: float) -> void:
+	if _active_tracers.is_empty():
+		return
+	var idx: int = _active_tracers.size() - 1
+	while idx >= 0:
+		var entry: Dictionary = _active_tracers[idx]
+		var ttl: float = float(entry["ttl"]) - delta
+		if ttl <= 0.0:
+			_active_tracers.remove_at(idx)
+		else:
+			entry["ttl"] = ttl
+		idx -= 1
+
+
+func _on_shot_fired(
+	_attacker_id: int,
+	_target_id: int,
+	from_xz: Vector2,
+	to_xz: Vector2,
+	weapon_kind: int,
+	hit: bool,
+	_damage: float
+) -> void:
+	while _active_tracers.size() >= MAX_ACTIVE_TRACERS_2D:
+		_active_tracers.remove_at(0)
+
+	_active_tracers.append({
+		"from_xz": from_xz,
+		"to_xz": to_xz,
+		"color": WeaponProfiles.get_tracer_color_for_kind(weapon_kind as WeaponProfiles.WeaponKind),
+		"ttl": TRACER_LIFETIME_2D,
+		"max_ttl": TRACER_LIFETIME_2D,
+		"hit": hit,
+	})
+	queue_redraw()
 
 
 func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
@@ -634,4 +714,5 @@ func _on_entity_id_changed(_entity_id: int) -> void:
 
 
 func _on_scenario_loaded() -> void:
+	_active_tracers.clear()
 	queue_redraw()

@@ -239,6 +239,12 @@ layout_mode = 2
 focus_mode = 0
 text = "Показать маршруты ИИ"
 
+[node name="CombatEnabledCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
+layout_mode = 2
+focus_mode = 0
+button_pressed = true
+text = "Стрельба (бой)"
+
 [node name="ShowRadarCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
 layout_mode = 2
 focus_mode = 0
