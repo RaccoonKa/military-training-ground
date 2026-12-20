@@ -1,8 +1,9 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/world_3d_view.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/core/rts_camera.gd" id="2_camera"]
 [ext_resource type="Texture2D" path="res://assets/textures/trench_earth.png" id="3_earth_tex"]
+[ext_resource type="Script" path="res://scripts/core/environment_props_3d.gd" id="4_env_props"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.42, 0.56, 0.72, 1)
@@ -25,14 +26,14 @@ albedo_color = Color(0.56, 0.64, 0.50, 1)
 albedo_texture = ExtResource("3_earth_tex")
 roughness = 1.0
 specular_mode = 2
-uv1_scale = Vector3(18, 18, 1)
+uv1_scale = Vector3(28, 28, 1)
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
 material = SubResource("StandardMaterial3D_ground")
-size = Vector2(100, 100)
+size = Vector2(180, 180)
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
-size = Vector3(100, 0.2, 100)
+size = Vector3(180, 0.2, 180)
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_grid"]
 transparency = 1
@@ -59,15 +60,18 @@ collision_layer = 1
 collision_mask = 0
 
 [node name="GroundMesh" type="MeshInstance3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, 0, 50)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, 0, 90)
 mesh = SubResource("PlaneMesh_ground")
 
 [node name="GroundCollision" type="CollisionShape3D" parent="Ground"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 50, -0.1, 50)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 90, -0.1, 90)
 shape = SubResource("BoxShape3D_ground")
 
 [node name="GridLines" type="MeshInstance3D" parent="Ground"]
 material_override = SubResource("StandardMaterial3D_grid")
+
+[node name="EnvironmentProps" type="Node3D" parent="."]
+script = ExtResource("4_env_props")
 
 [node name="EntitiesRoot" type="Node3D" parent="."]
 
@@ -82,4 +86,4 @@ script = ExtResource("2_camera")
 [node name="Camera3D" type="Camera3D" parent="RtsCamera/CameraPivot"]
 current = true
 fov = 52.0
-far = 350.0
+far = 520.0

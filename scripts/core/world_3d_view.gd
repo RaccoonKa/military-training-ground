@@ -17,6 +17,7 @@ const SCENE_MINE: PackedScene = preload("res://scenes/props/mine.tscn")
 @onready var ground_mesh_instance: MeshInstance3D = $Ground/GroundMesh
 @onready var ground_collision: CollisionShape3D = $Ground/GroundCollision
 @onready var grid_lines_instance: MeshInstance3D = $Ground/GridLines
+@onready var environment_props: EnvironmentProps3D = $EnvironmentProps
 @onready var entities_root: Node3D = $EntitiesRoot
 @onready var destinations_mesh_instance: MeshInstance3D = $DestinationsMesh
 @onready var rts_camera: RtsCamera = $RtsCamera
@@ -234,8 +235,17 @@ func _rebuild_all_entities() -> void:
 	_rebuild_ground(map_size)
 	rts_camera.set_map_bounds(map_size)
 
+	var trench_pos: Vector2 = map_size * 0.5
+	var blocked_points: Array[Vector2] = []
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
 		_spawn_entity_view(entity)
+		if entity.entity_type == TacticalTypes.EntityType.TRENCH:
+			trench_pos = entity.position_xz
+		else:
+			blocked_points.append(entity.position_xz)
+
+	if environment_props != null:
+		environment_props.rebuild_environment(map_size, trench_pos, blocked_points)
 
 	_rebuild_destinations_mesh()
 
@@ -316,18 +326,19 @@ func _rebuild_ground(map_size: Vector2) -> void:
 func _rebuild_grid_lines(map_size: Vector2) -> void:
 	var vertices: PackedVector3Array = PackedVector3Array()
 	var y: float = 0.02
+	var step: float = 20.0 if maxf(map_size.x, map_size.y) >= 150.0 else GRID_STEP_METERS
 
 	var x: float = 0.0
 	while x <= map_size.x + 0.001:
 		vertices.append(Vector3(x, y, 0.0))
 		vertices.append(Vector3(x, y, map_size.y))
-		x += GRID_STEP_METERS
+		x += step
 
 	var z: float = 0.0
 	while z <= map_size.y + 0.001:
 		vertices.append(Vector3(0.0, y, z))
 		vertices.append(Vector3(map_size.x, y, z))
-		z += GRID_STEP_METERS
+		z += step
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
