@@ -5,8 +5,8 @@ const CHANNEL_HALF_WIDTH: float = 1.20
 const WALL_THICKNESS: float = 0.26
 const TRENCH_FLOOR_Y: float = -1.15
 const WALL_TOP_Y: float = 0.14
-const BERM_TOP_WIDTH: float = 0.85
-const BERM_SLOPE_WIDTH: float = 1.65
+const BERM_TOP_WIDTH: float = 0.90
+const BERM_SLOPE_WIDTH: float = 1.95
 const MIN_MITER_DENOM: float = 0.42
 
 
@@ -38,6 +38,28 @@ static func distance_to_centerline(local_pos: Vector2) -> float:
 	var min_dist: float = 1e9
 	for i: int in range(points.size() - 1):
 		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, points[i], points[i + 1])
+		min_dist = minf(min_dist, local_pos.distance_to(closest))
+	return min_dist
+
+
+static func distance_to_dug_channel(local_pos: Vector2) -> float:
+	var points: PackedVector2Array = get_centerline_points()
+	var count: int = points.size()
+	if count < 2:
+		return 1e9
+
+	# Trim 0.8m off entrance tips so entrance ramps meet surrounding terrain cleanly
+	var start_dir: Vector2 = (points[1] - points[0]).normalized()
+	var end_dir: Vector2 = (points[count - 2] - points[count - 1]).normalized()
+	var min_dist: float = 1e9
+	for i: int in range(count - 1):
+		var a: Vector2 = points[i]
+		var b: Vector2 = points[i + 1]
+		if i == 0:
+			a = a + start_dir * 0.8
+		if i == count - 2:
+			b = b + end_dir * 0.8
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, a, b)
 		min_dist = minf(min_dist, local_pos.distance_to(closest))
 	return min_dist
 

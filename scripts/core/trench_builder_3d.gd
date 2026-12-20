@@ -8,9 +8,10 @@ const TEX_EARTH: Texture2D = preload("res://assets/textures/trench_earth.png")
 const FLOOR_Y: float = TrenchGeometry.TRENCH_FLOOR_Y
 const DUCKBOARD_Y: float = TrenchGeometry.TRENCH_FLOOR_Y + 0.04
 const WALL_TOP_Y: float = TrenchGeometry.WALL_TOP_Y
-const BERM_LIP_Y: float = 0.20
+const BERM_LIP_Y: float = 0.22
 const BERM_OUTER_LIP_Y: float = 0.14
-const BERM_TOE_Y: float = -0.22
+const BERM_TOE_Y: float = -0.35
+const ENTRANCE_RAMP_LENGTH: float = 3.8
 const POST_RADIUS: float = 0.095
 const POST_TOP_Y: float = 0.28
 const POST_SPACING: float = 2.4
@@ -110,8 +111,67 @@ func _build_earth_berms_mesh(
 	_append_berm_endcap(st, left_wall_out[last], left_berm_top[last], left_berm_toe[last], true)
 	_append_berm_endcap(st, right_wall_out[last], right_berm_top[last], right_berm_toe[last], false)
 
+	# Solid earthen entrance ramp skirts sealing both open trench ends to ground Y = 0
+	var start_out_dir: Vector2 = (left_wall_out[0] - left_wall_out[1]).normalized()
+	var end_out_dir: Vector2 = (left_wall_out[last] - left_wall_out[last - 1]).normalized()
+	_append_entrance_ramp(st, left_wall_out[0], right_wall_out[0], left_berm_toe[0], right_berm_toe[0], start_out_dir)
+	_append_entrance_ramp(st, right_wall_out[last], left_wall_out[last], right_berm_toe[last], left_berm_toe[last], end_out_dir)
+
 	st.generate_normals()
 	return st.commit()
+
+
+func _append_entrance_ramp(
+	st: SurfaceTool,
+	inner_a: Vector2,
+	inner_b: Vector2,
+	outer_a: Vector2,
+	outer_b: Vector2,
+	outward_dir: Vector2
+) -> void:
+	var ext_a: Vector2 = inner_a + outward_dir * ENTRANCE_RAMP_LENGTH
+	var ext_b: Vector2 = inner_b + outward_dir * ENTRANCE_RAMP_LENGTH
+	var wing_a: Vector2 = outer_a + outward_dir * (ENTRANCE_RAMP_LENGTH + 0.8)
+	var wing_b: Vector2 = outer_b + outward_dir * (ENTRANCE_RAMP_LENGTH + 0.8)
+
+	# Main walking ramp rising from FLOOR_Y (-1.15m) smoothly up to ground (+0.03m)
+	_append_quad_uv(
+		st,
+		Vector3(inner_a.x, FLOOR_Y, inner_a.y),
+		Vector3(inner_b.x, FLOOR_Y, inner_b.y),
+		Vector3(ext_b.x, 0.03, ext_b.y),
+		Vector3(ext_a.x, 0.03, ext_a.y),
+		Vector2(0.0, 0.0),
+		Vector2(1.0, 0.0),
+		Vector2(1.0, 1.5),
+		Vector2(0.0, 1.5),
+		false
+	)
+	# Flanking earthen ramp wings sealing sides into surrounding ground
+	_append_quad_uv(
+		st,
+		Vector3(outer_a.x, BERM_TOE_Y, outer_a.y),
+		Vector3(inner_a.x, FLOOR_Y, inner_a.y),
+		Vector3(ext_a.x, 0.03, ext_a.y),
+		Vector3(wing_a.x, BERM_TOE_Y, wing_a.y),
+		Vector2(0.0, 0.0),
+		Vector2(0.8, 0.0),
+		Vector2(0.8, 1.5),
+		Vector2(0.0, 1.5),
+		false
+	)
+	_append_quad_uv(
+		st,
+		Vector3(inner_b.x, FLOOR_Y, inner_b.y),
+		Vector3(outer_b.x, BERM_TOE_Y, outer_b.y),
+		Vector3(wing_b.x, BERM_TOE_Y, wing_b.y),
+		Vector3(ext_b.x, 0.03, ext_b.y),
+		Vector2(0.0, 0.0),
+		Vector2(0.8, 0.0),
+		Vector2(0.8, 1.5),
+		Vector2(0.0, 1.5),
+		false
+	)
 
 
 func _build_floor_mesh(left_in: PackedVector2Array, right_in: PackedVector2Array) -> ArrayMesh:

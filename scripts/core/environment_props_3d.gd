@@ -546,10 +546,11 @@ func _create_pine_bark_material() -> StandardMaterial3D:
 func _create_spruce_foliage_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = TEX_FOLIAGE_SPRUCE
+	mat.albedo_color = Color(0.60, 0.74, 0.54, 1.0)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.42
+	mat.alpha_scissor_threshold = 0.55
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.94
+	mat.roughness = 0.96
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
@@ -565,10 +566,11 @@ func _create_birch_bark_material() -> StandardMaterial3D:
 func _create_birch_foliage_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = TEX_FOLIAGE_BIRCH
+	mat.albedo_color = Color(0.84, 0.90, 0.72, 1.0)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-	mat.alpha_scissor_threshold = 0.40
+	mat.alpha_scissor_threshold = 0.52
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.92
+	mat.roughness = 0.94
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
