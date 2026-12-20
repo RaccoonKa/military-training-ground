@@ -44,6 +44,7 @@ func load_scenario(scenario: ScenarioData) -> void:
 			entity_copy.id = _allocate_id()
 		else:
 			_next_entity_id = maxi(_next_entity_id, entity_copy.id + 1)
+		entity_copy.ensure_default_combat_stats()
 		_entities[entity_copy.id] = entity_copy
 
 	scenario_loaded.emit()
@@ -58,6 +59,7 @@ func add_entity(entity: TacticalEntityData) -> int:
 	else:
 		_next_entity_id = maxi(_next_entity_id, entity.id + 1)
 
+	entity.ensure_default_combat_stats()
 	_entities[entity.id] = entity
 	entity_added.emit(entity)
 	return entity.id
@@ -179,6 +181,50 @@ func set_entity_active(entity_id: int, active: bool) -> bool:
 			entity.clear_destination()
 		entity_updated.emit(entity)
 	return true
+
+
+func apply_damage(entity_id: int, amount: float) -> bool:
+	var entity: TacticalEntityData = get_entity(entity_id)
+	if entity == null or not entity.is_active or amount <= 0.0:
+		return false
+	if not _is_damageable_unit(entity.entity_type):
+		return false
+
+	entity.ensure_default_combat_stats()
+	if entity.max_hp <= 0.0:
+		return false
+
+	entity.hp = clampf(entity.hp - amount, 0.0, entity.max_hp)
+	if entity.hp <= 0.0:
+		set_entity_active(entity_id, false)
+	else:
+		entity_updated.emit(entity)
+	return true
+
+
+func set_entity_ammo(entity_id: int, new_ammo: int) -> bool:
+	var entity: TacticalEntityData = get_entity(entity_id)
+	if entity == null:
+		return false
+
+	var target_ammo: int = new_ammo
+	if entity.max_ammo >= 0:
+		target_ammo = clampi(new_ammo, 0, entity.max_ammo)
+	elif new_ammo < -1:
+		target_ammo = -1
+
+	if entity.ammo != target_ammo:
+		entity.ammo = target_ammo
+		entity_updated.emit(entity)
+	return true
+
+
+func _is_damageable_unit(entity_type: TacticalTypes.EntityType) -> bool:
+	return (
+		entity_type == TacticalTypes.EntityType.SOLDIER
+		or entity_type == TacticalTypes.EntityType.VEHICLE_BTR
+		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+	)
 
 
 func _allocate_id() -> int:
