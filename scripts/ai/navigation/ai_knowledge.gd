@@ -2,12 +2,14 @@ class_name AiKnowledge
 extends RefCounted
 
 const DETONATION_SAFE_MARGIN: float = 1.5
+const DEFAULT_TRENCH_HALF_SIZE_XZ: Vector2 = Vector2(18.0, 3.0)
 
 var enemy_learn_exploded_mines: bool = true
 var enemy_sees_all_mines: bool = false
 
 var _wires: Dictionary[int, Dictionary] = {}
 var _mines: Dictionary[int, Dictionary] = {}
+var _trenches: Dictionary[int, Dictionary] = {}
 var _detonated_hazards: Array[Dictionary] = []
 
 var _ally_version: int = 1
@@ -39,6 +41,7 @@ func set_enemy_sees_all_mines(enabled: bool) -> void:
 func rebuild_from_state(battle_state: BattleState) -> void:
 	_wires.clear()
 	_mines.clear()
+	_trenches.clear()
 	_detonated_hazards.clear()
 
 	if battle_state != null:
@@ -64,6 +67,11 @@ func sync_entity(entity: TacticalEntityData) -> void:
 			_ally_version += 1
 			if enemy_sees_all_mines:
 				_enemy_version += 1
+	elif entity.entity_type == TacticalTypes.EntityType.TRENCH:
+		var changed: bool = _sync_trench_dict(entity)
+		if changed:
+			_ally_version += 1
+			_enemy_version += 1
 
 
 func remove_entity(entity_id: int) -> void:
@@ -76,6 +84,10 @@ func remove_entity(entity_id: int) -> void:
 		_ally_version += 1
 		if enemy_sees_all_mines:
 			_enemy_version += 1
+	if _trenches.has(entity_id):
+		_trenches.erase(entity_id)
+		_ally_version += 1
+		_enemy_version += 1
 
 
 func record_detonation(pos_xz: Vector2, radius: float) -> void:
@@ -113,13 +125,49 @@ func get_known_mine_hazards(faction: TacticalTypes.Faction) -> Array[Dictionary]
 	return result
 
 
+func get_known_trenches() -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for entry: Dictionary in _trenches.values():
+		result.append(entry)
+	return result
+
+
 func _store_entity_silent(entity: TacticalEntityData) -> void:
-	if entity == null or not entity.is_active or entity.effect_radius <= 0.0:
+	if entity == null or not entity.is_active:
+		return
+	if entity.entity_type == TacticalTypes.EntityType.TRENCH:
+		_trenches[entity.id] = _make_trench_entry(entity.position_xz, DEFAULT_TRENCH_HALF_SIZE_XZ)
+		return
+	if entity.effect_radius <= 0.0:
 		return
 	if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE:
 		_wires[entity.id] = _make_hazard_entry(entity.position_xz, entity.effect_radius)
 	elif entity.entity_type == TacticalTypes.EntityType.MINE:
 		_mines[entity.id] = _make_hazard_entry(entity.position_xz, entity.effect_radius)
+
+
+func _sync_trench_dict(entity: TacticalEntityData) -> bool:
+	if not entity.is_active:
+		if _trenches.has(entity.id):
+			_trenches.erase(entity.id)
+			return true
+		return false
+
+	if _trenches.has(entity.id):
+		var existing: Dictionary = _trenches[entity.id]
+		var prev_pos: Vector2 = existing["position_xz"] as Vector2
+		if prev_pos.is_equal_approx(entity.position_xz):
+			return false
+
+	_trenches[entity.id] = _make_trench_entry(entity.position_xz, DEFAULT_TRENCH_HALF_SIZE_XZ)
+	return true
+
+
+func _make_trench_entry(pos_xz: Vector2, half_size_xz: Vector2) -> Dictionary:
+	return {
+		"position_xz": pos_xz,
+		"half_size_xz": half_size_xz,
+	}
 
 
 func _sync_obstacle_dict(target_dict: Dictionary[int, Dictionary], entity: TacticalEntityData) -> bool:
