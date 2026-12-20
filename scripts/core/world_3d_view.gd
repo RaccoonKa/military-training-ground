@@ -6,6 +6,9 @@ const LAYER_UNITS: int = 2
 const LAYER_TRENCHES: int = 4
 const RAY_LENGTH: float = 500.0
 const GRID_STEP_METERS: float = 10.0
+const MAX_ACTIVE_TRACERS: int = 48
+const TRACER_LIFETIME: float = 0.18
+const HIT_FLASH_LIFETIME: float = 0.11
 
 const SCENE_SOLDIER: PackedScene = preload("res://scenes/units/soldier.tscn")
 const SCENE_BTR: PackedScene = preload("res://scenes/units/btr.tscn")
@@ -30,23 +33,41 @@ var _simulation: TacticalSimulation = null
 var _entity_views: Dictionary[int, TacticalEntityView3D] = {}
 var _placed_mine_index: int = 1
 var _placed_wire_index: int = 1
+var _tracers_root: Node3D = null
+var _active_tracers: Array[Dictionary] = []
+var _tracer_rng: RandomNumberGenerator = RandomNumberGenerator.new()
 
 
 func _ready() -> void:
+	_tracer_rng.randomize()
+	_tracers_root = Node3D.new()
+	_tracers_root.name = "TracersRoot"
+	add_child(_tracers_root)
 	_rebuild_ground(Vector2(260.0, 260.0), Vector2(130.0, 158.0))
 
 
 func _process(delta: float) -> void:
+	_update_active_tracers(delta)
+
 	if _battle_state == null or _simulation == null:
 		return
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
-		if not entity.is_active or not VehicleProfiles.is_vehicle(entity.entity_type):
+		if not entity.is_active:
 			continue
 		var view: TacticalEntityView3D = _entity_views.get(entity.id, null)
 		if view == null or not is_instance_valid(view) or not view.visible:
 			continue
-		var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(entity.id)
-		view.set_aim_direction(aim_dir, delta)
+		if VehicleProfiles.is_vehicle(entity.entity_type):
+			var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(entity.id)
+			view.set_aim_direction(aim_dir, delta)
+		elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+			var combat_target_id: int = _simulation.get_combat_target_id(entity.id)
+			if combat_target_id != BattleState.NO_SELECTION:
+				var ai_state: TacticalSimulation.AiState = _simulation.get_ai_state(entity.id)
+				if ai_state != TacticalSimulation.AiState.MOVING and ai_state != TacticalSimulation.AiState.ADVANCE:
+					var target_entity: TacticalEntityData = _battle_state.get_entity(combat_target_id)
+					if target_entity != null and target_entity.is_active:
+						view.face_direction_xz(target_entity.position_xz - entity.position_xz)
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -65,12 +86,16 @@ func bind_battle_state(state: BattleState) -> void:
 
 
 func bind_simulation(simulation: TacticalSimulation) -> void:
-	if _simulation != null and _simulation.running_changed.is_connected(_on_simulation_running_changed):
-		_simulation.running_changed.disconnect(_on_simulation_running_changed)
+	if _simulation != null:
+		if _simulation.running_changed.is_connected(_on_simulation_running_changed):
+			_simulation.running_changed.disconnect(_on_simulation_running_changed)
+		if _simulation.shot_fired.is_connected(_on_shot_fired):
+			_simulation.shot_fired.disconnect(_on_shot_fired)
 
 	_simulation = simulation
 	if _simulation != null:
 		_simulation.running_changed.connect(_on_simulation_running_changed)
+		_simulation.shot_fired.connect(_on_shot_fired)
 
 	_refresh_all_animations()
 
@@ -235,6 +260,7 @@ func _extract_entity_id(hit_result: Dictionary) -> int:
 
 
 func _rebuild_all_entities() -> void:
+	_clear_active_tracers()
 	for view: TacticalEntityView3D in _entity_views.values():
 		if is_instance_valid(view):
 			view.queue_free()
@@ -529,3 +555,150 @@ func _on_selection_changed(_selected_id: int) -> void:
 
 func _on_simulation_running_changed(_running: bool) -> void:
 	_refresh_all_animations()
+
+
+func _on_shot_fired(
+	attacker_id: int,
+	target_id: int,
+	from_xz: Vector2,
+	to_xz: Vector2,
+	weapon_kind: int,
+	hit: bool,
+	_damage: float
+) -> void:
+	if _battle_state == null or _tracers_root == null:
+		return
+
+	var attacker: TacticalEntityData = _battle_state.get_entity(attacker_id)
+	var target: TacticalEntityData = _battle_state.get_entity(target_id)
+	var dir_xz: Vector2 = to_xz - from_xz
+
+	var attacker_view: TacticalEntityView3D = _entity_views.get(attacker_id, null)
+	if attacker_view != null and is_instance_valid(attacker_view) and attacker != null and dir_xz.length_squared() > 0.0001:
+		if VehicleProfiles.is_vehicle(attacker.entity_type):
+			attacker_view.set_aim_direction(dir_xz, -1.0)
+		else:
+			attacker_view.face_direction_xz(dir_xz)
+
+	var from_y: float = _sample_surface_y(from_xz) + (2.1 if (attacker != null and VehicleProfiles.is_vehicle(attacker.entity_type)) else 1.35)
+	var to_end_xz: Vector2 = to_xz
+	if not hit and dir_xz.length_squared() > 0.01:
+		var perp: Vector2 = Vector2(-dir_xz.y, dir_xz.x).normalized()
+		var miss_side: float = _tracer_rng.randf_range(0.8, 1.8) * (1.0 if _tracer_rng.randf() > 0.5 else -1.0)
+		to_end_xz = to_xz + perp * miss_side
+
+	var to_y: float = _sample_surface_y(to_end_xz) + (1.35 if (target != null and VehicleProfiles.is_vehicle(target.entity_type)) else 1.15)
+	var from_3d: Vector3 = Vector3(from_xz.x, from_y, from_xz.y)
+	var to_3d: Vector3 = Vector3(to_end_xz.x, to_y, to_end_xz.y)
+	var kind_enum: WeaponProfiles.WeaponKind = weapon_kind as WeaponProfiles.WeaponKind
+	var color: Color = WeaponProfiles.get_tracer_color_for_kind(kind_enum)
+	var is_heavy: bool = (
+		kind_enum == WeaponProfiles.WeaponKind.RPG
+		or kind_enum == WeaponProfiles.WeaponKind.AUTOCANNON_BTR
+		or kind_enum == WeaponProfiles.WeaponKind.AUTOCANNON_BMP
+	)
+
+	_spawn_tracer_beam(from_3d, to_3d, color, 0.11 if is_heavy else 0.06, TRACER_LIFETIME)
+	if hit:
+		_spawn_hit_flash(to_3d, color, 0.72 if is_heavy else 0.36, HIT_FLASH_LIFETIME)
+
+
+func _spawn_tracer_beam(from_3d: Vector3, to_3d: Vector3, color: Color, thickness: float, lifetime: float) -> void:
+	var seg_len: float = from_3d.distance_to(to_3d)
+	if seg_len <= 0.05:
+		return
+
+	_enforce_tracer_limit()
+
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = Vector3(thickness, thickness, seg_len)
+
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = color
+
+	var inst: MeshInstance3D = MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tracers_root.add_child(inst)
+
+	var mid: Vector3 = (from_3d + to_3d) * 0.5
+	inst.global_position = mid
+	var up_vec: Vector3 = Vector3.UP if absf((to_3d - from_3d).normalized().y) < 0.98 else Vector3.RIGHT
+	inst.look_at(to_3d, up_vec)
+
+	_active_tracers.append({
+		"node": inst,
+		"material": mat,
+		"base_color": color,
+		"ttl": lifetime,
+		"max_ttl": lifetime,
+	})
+
+
+func _spawn_hit_flash(pos_3d: Vector3, color: Color, box_size: float, lifetime: float) -> void:
+	_enforce_tracer_limit()
+
+	var mesh: BoxMesh = BoxMesh.new()
+	mesh.size = Vector3(box_size, box_size, box_size)
+
+	var mat: StandardMaterial3D = StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(1.0, 0.92, 0.55, 0.95) if color.a > 0.0 else color
+
+	var inst: MeshInstance3D = MeshInstance3D.new()
+	inst.mesh = mesh
+	inst.material_override = mat
+	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_tracers_root.add_child(inst)
+	inst.global_position = pos_3d
+
+	_active_tracers.append({
+		"node": inst,
+		"material": mat,
+		"base_color": mat.albedo_color,
+		"ttl": lifetime,
+		"max_ttl": lifetime,
+	})
+
+
+func _enforce_tracer_limit() -> void:
+	while _active_tracers.size() >= MAX_ACTIVE_TRACERS:
+		var oldest: Dictionary = _active_tracers[0]
+		_active_tracers.remove_at(0)
+		var old_node: Node3D = oldest["node"] as Node3D
+		if old_node != null and is_instance_valid(old_node):
+			old_node.queue_free()
+
+
+func _update_active_tracers(delta: float) -> void:
+	if _active_tracers.is_empty():
+		return
+	var idx: int = _active_tracers.size() - 1
+	while idx >= 0:
+		var entry: Dictionary = _active_tracers[idx]
+		var ttl: float = float(entry["ttl"]) - delta
+		if ttl <= 0.0:
+			var node_ref: Node3D = entry["node"] as Node3D
+			if node_ref != null and is_instance_valid(node_ref):
+				node_ref.queue_free()
+			_active_tracers.remove_at(idx)
+		else:
+			entry["ttl"] = ttl
+			var max_ttl: float = maxf(float(entry["max_ttl"]), 0.001)
+			var mat: StandardMaterial3D = entry["material"] as StandardMaterial3D
+			var base_col: Color = entry["base_color"] as Color
+			if mat != null:
+				mat.albedo_color = Color(base_col.r, base_col.g, base_col.b, base_col.a * clampf(ttl / max_ttl, 0.0, 1.0))
+		idx -= 1
+
+
+func _clear_active_tracers() -> void:
+	for entry: Dictionary in _active_tracers:
+		var node_ref: Node3D = entry["node"] as Node3D
+		if node_ref != null and is_instance_valid(node_ref):
+			node_ref.queue_free()
+	_active_tracers.clear()

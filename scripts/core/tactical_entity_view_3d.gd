@@ -137,6 +137,13 @@ func get_turret_yaw_rad() -> float:
 	return _turret_node.rotation.y
 
 
+func face_direction_xz(dir_xz: Vector2) -> void:
+	if visual_root == null or dir_xz.length_squared() <= 0.0001:
+		return
+	var norm_dir: Vector2 = dir_xz.normalized()
+	visual_root.rotation.y = atan2(-norm_dir.x, -norm_dir.y)
+
+
 func set_aim_direction(dir_xz: Vector2, delta: float = -1.0) -> void:
 	if dir_xz.length_squared() <= 0.0001:
 		return
