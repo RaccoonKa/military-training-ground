@@ -98,7 +98,7 @@ size_flags_horizontal = 3
 
 [node name="HintLabel" type="Label" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
-text = "ЛКМ — выбрать | ПКМ — цель | WASD/Q/E — камера"
+text = "ЛКМ — выбор | ПКМ — цель | Space — пауза"
 
 [node name="ContentHBox" type="HBoxContainer" parent="RootMargin/MainVBox"]
 layout_mode = 2

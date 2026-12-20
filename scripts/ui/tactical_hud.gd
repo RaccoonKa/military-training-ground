@@ -134,7 +134,7 @@ func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 
 	match mode:
 		MinimapView.InteractionMode.SELECT:
-			hint_label.text = "ЛКМ — выбрать | ПКМ — цель | Space — старт/пауза"
+			hint_label.text = "ЛКМ — выбор | ПКМ — цель | Space — пауза"
 		MinimapView.InteractionMode.PLACE_MINE:
 			hint_label.text = "ЛКМ по полю или карте — установить мину (3 м)"
 		MinimapView.InteractionMode.PLACE_BARBED_WIRE:

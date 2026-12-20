@@ -180,7 +180,7 @@ func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 		var top: Vector2 = world_xz_to_local(Vector2(x, 0.0))
 		var bottom: Vector2 = world_xz_to_local(Vector2(x, map_size.y))
 		draw_line(top, bottom, COLOR_GRID, 1.0)
-		if font != null:
+		if font != null and top.x + 22.0 < map_rect.end.x:
 			draw_string(font, top + Vector2(2.0, 11.0), "%d" % int(x), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
 		x += step
 
