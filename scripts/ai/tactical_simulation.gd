@@ -129,6 +129,18 @@ func get_tactical_grid() -> TacticalGrid:
 	return _tactical_grid
 
 
+func get_enemy_coordinator() -> EnemySquadCoordinator:
+	return _enemy_controller.get_coordinator()
+
+
+func get_enemy_active_flank() -> String:
+	return EnemySquadCoordinator.format_flank_lane(_enemy_controller.get_active_flank())
+
+
+func get_enemy_assigned_slot(entity_id: int) -> Vector2:
+	return _enemy_controller.get_assigned_slot(entity_id)
+
+
 func get_enemy_path(entity_id: int) -> PackedVector2Array:
 	return _enemy_controller.get_entity_path(entity_id)
 
@@ -177,10 +189,20 @@ func step_simulation(delta: float) -> void:
 	_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 
 	var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
+	var trench_target_z: float = _find_trench_target_z(entities)
+	_enemy_controller.update_squad_coordination(entities, _tactical_grid, _knowledge, trench_target_z)
+
 	_update_detection(entities)
-	_update_units_movement(entities, delta)
+	_update_units_movement(entities, delta, trench_target_z)
 	_update_detection(entities)
-	_update_mines(entities)
+	_update_mines(entities, trench_target_z)
+
+
+func _find_trench_target_z(entities: Array[TacticalEntityData]) -> float:
+	for entity: TacticalEntityData in entities:
+		if entity.is_active and entity.entity_type == TacticalTypes.EntityType.TRENCH and entity.faction == TacticalTypes.Faction.ALLY:
+			return entity.position_xz.y
+	return -1.0
 
 
 func _update_detection(entities: Array[TacticalEntityData]) -> void:
@@ -201,18 +223,19 @@ func _update_detection(entities: Array[TacticalEntityData]) -> void:
 				break
 
 
-func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -> void:
+func _update_units_movement(
+	entities: Array[TacticalEntityData],
+	delta: float,
+	trench_target_z: float
+) -> void:
 	var active_wires: Array[TacticalEntityData] = []
 	var detected_enemies: Array[TacticalEntityData] = []
-	var trench_target_z: float = -1.0
 
 	for entity: TacticalEntityData in entities:
 		if not entity.is_active:
 			continue
 		if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE and entity.effect_radius > 0.0:
 			active_wires.append(entity)
-		elif entity.entity_type == TacticalTypes.EntityType.TRENCH and entity.faction == TacticalTypes.Faction.ALLY:
-			trench_target_z = entity.position_xz.y
 		elif entity.faction == TacticalTypes.Faction.ENEMY and entity.is_detected and _is_movable_unit(entity):
 			detected_enemies.append(entity)
 
@@ -232,9 +255,9 @@ func _update_units_movement(entities: Array[TacticalEntityData], delta: float) -
 		var slow_mult: float = _get_wire_speed_multiplier(entity, active_wires)
 		var move_step: float = base_speed * slow_mult * delta
 
-		# AUTONOMOUS enemies always navigate via EnemyAiController + TacticalGrid
+		# AUTONOMOUS enemies navigate via EnemyAiController + EnemySquadCoordinator + TacticalGrid
 		if entity.faction == TacticalTypes.Faction.ENEMY and entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS:
-			_step_autonomous_enemy(entity, move_step, map_size, trench_target_z)
+			_step_autonomous_enemy(entity, entities, move_step, map_size, trench_target_z)
 			continue
 
 		# Priority 1: Explicit manual destination (allies or MANUAL enemies)
@@ -290,6 +313,7 @@ func _step_autonomous_ally(
 
 func _step_autonomous_enemy(
 	entity: TacticalEntityData,
+	all_entities: Array[TacticalEntityData],
 	move_step: float,
 	map_size: Vector2,
 	trench_target_z: float
@@ -307,7 +331,7 @@ func _step_autonomous_enemy(
 		return
 
 	_ai_states[entity.id] = AiState.MOVING if entity.has_destination else AiState.ADVANCE
-	_move_towards(entity, waypoint, move_step, map_size)
+	_move_enemy_with_separation(entity, waypoint, all_entities, move_step, map_size)
 
 	if entity.has_destination and entity.position_xz.distance_to(final_goal) <= ARRIVAL_THRESHOLD:
 		_battle_state.clear_destination(entity.id)
@@ -315,7 +339,37 @@ func _step_autonomous_enemy(
 		event_logged.emit("Цель достигнута: %s" % entity.display_name)
 
 
-func _update_mines(entities: Array[TacticalEntityData]) -> void:
+func _move_enemy_with_separation(
+	entity: TacticalEntityData,
+	waypoint: Vector2,
+	all_entities: Array[TacticalEntityData],
+	max_step: float,
+	map_size: Vector2
+) -> void:
+	var to_target: Vector2 = waypoint - entity.position_xz
+	var dist: float = to_target.length()
+	if dist <= 0.0001:
+		return
+
+	var base_delta: Vector2 = to_target if dist <= max_step else (to_target / dist) * max_step
+	var sep_vec: Vector2 = _enemy_controller.compute_separation_offset(entity, all_entities)
+
+	var combined_delta: Vector2 = base_delta
+	if sep_vec.length_squared() > 0.0001:
+		var sep_delta: Vector2 = sep_vec * (max_step * EnemySquadCoordinator.MAX_SEPARATION_RATIO)
+		var candidate_delta: Vector2 = base_delta + sep_delta
+		if candidate_delta.length() > max_step:
+			candidate_delta = candidate_delta.normalized() * max_step
+		var candidate_pos: Vector2 = (entity.position_xz + candidate_delta).clamp(Vector2.ZERO, map_size)
+		if _tactical_grid.is_point_safe_for_faction(TacticalTypes.Faction.ENEMY, candidate_pos, _knowledge):
+			combined_delta = candidate_delta
+
+	var next_pos: Vector2 = (entity.position_xz + combined_delta).clamp(Vector2.ZERO, map_size)
+	if not entity.position_xz.is_equal_approx(next_pos):
+		_battle_state.move_entity(entity.id, next_pos)
+
+
+func _update_mines(entities: Array[TacticalEntityData], trench_target_z: float) -> void:
 	var active_mines: Array[TacticalEntityData] = []
 	var active_enemies: Array[TacticalEntityData] = []
 
@@ -343,6 +397,20 @@ func _update_mines(entities: Array[TacticalEntityData]) -> void:
 				_knowledge.record_detonation(detonation_pos, detonation_radius)
 				_tactical_grid.rebuild_faction(TacticalTypes.Faction.ENEMY, _knowledge)
 				event_logged.emit("Мина сработала: %s (%s)" % [mine.display_name, enemy.display_name])
+
+				if _knowledge.enemy_learn_exploded_mines:
+					var replanned: bool = _enemy_controller.notify_detonation(
+						detonation_pos,
+						_tactical_grid,
+						_knowledge,
+						entities,
+						trench_target_z
+					)
+					if replanned:
+						var flank_text: String = EnemySquadCoordinator.format_flank_accusative(
+							_enemy_controller.get_active_flank()
+						)
+						event_logged.emit("Противник перестраивается: обход через %s" % flank_text)
 				break
 
 
