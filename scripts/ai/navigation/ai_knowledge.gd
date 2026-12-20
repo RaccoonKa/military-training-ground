@@ -3,6 +3,8 @@ extends RefCounted
 
 const DETONATION_SAFE_MARGIN: float = 1.5
 const DEFAULT_TRENCH_HALF_SIZE_XZ: Vector2 = Vector2(18.0, 3.0)
+const LARGE_MAP_TRENCH_HALF_SIZE_XZ: Vector2 = Vector2(53.0, 8.0)
+const LARGE_MAP_THRESHOLD_X: float = 160.0
 
 var enemy_learn_exploded_mines: bool = true
 var enemy_sees_all_mines: bool = false
@@ -11,6 +13,7 @@ var _wires: Dictionary[int, Dictionary] = {}
 var _mines: Dictionary[int, Dictionary] = {}
 var _trenches: Dictionary[int, Dictionary] = {}
 var _detonated_hazards: Array[Dictionary] = []
+var _trench_half_size_xz: Vector2 = DEFAULT_TRENCH_HALF_SIZE_XZ
 
 var _ally_version: int = 1
 var _enemy_version: int = 1
@@ -43,13 +46,21 @@ func rebuild_from_state(battle_state: BattleState) -> void:
 	_mines.clear()
 	_trenches.clear()
 	_detonated_hazards.clear()
+	_trench_half_size_xz = DEFAULT_TRENCH_HALF_SIZE_XZ
 
 	if battle_state != null:
+		_trench_half_size_xz = get_trench_half_size_for_map(battle_state.map_size_xz)
 		for entity: TacticalEntityData in battle_state.get_all_entities():
 			_store_entity_silent(entity)
 
 	_ally_version += 1
 	_enemy_version += 1
+
+
+static func get_trench_half_size_for_map(map_size_xz: Vector2) -> Vector2:
+	if map_size_xz.x >= LARGE_MAP_THRESHOLD_X:
+		return LARGE_MAP_TRENCH_HALF_SIZE_XZ
+	return DEFAULT_TRENCH_HALF_SIZE_XZ
 
 
 func sync_entity(entity: TacticalEntityData) -> void:
@@ -136,7 +147,7 @@ func _store_entity_silent(entity: TacticalEntityData) -> void:
 	if entity == null or not entity.is_active:
 		return
 	if entity.entity_type == TacticalTypes.EntityType.TRENCH:
-		_trenches[entity.id] = _make_trench_entry(entity.position_xz, DEFAULT_TRENCH_HALF_SIZE_XZ)
+		_trenches[entity.id] = _make_trench_entry(entity.position_xz, _trench_half_size_xz)
 		return
 	if entity.effect_radius <= 0.0:
 		return
@@ -159,7 +170,7 @@ func _sync_trench_dict(entity: TacticalEntityData) -> bool:
 		if prev_pos.is_equal_approx(entity.position_xz):
 			return false
 
-	_trenches[entity.id] = _make_trench_entry(entity.position_xz, DEFAULT_TRENCH_HALF_SIZE_XZ)
+	_trenches[entity.id] = _make_trench_entry(entity.position_xz, _trench_half_size_xz)
 	return true
 
 

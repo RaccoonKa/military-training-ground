@@ -360,7 +360,8 @@ func _update_ally_vehicle_plan(
 	ordered_auto.append_array(bmp_auto)
 	ordered_auto.append_array(btr_auto)
 
-	var min_rear_z: float = (anchor.y + 8.0) if has_trench else EDGE_MARGIN
+	var trench_half_z: float = _get_max_trench_half_z(knowledge)
+	var min_rear_z: float = (anchor.y + maxf(8.0, trench_half_z + 3.0)) if has_trench else EDGE_MARGIN
 
 	for vehicle: TacticalEntityData in ordered_auto:
 		var profile: VehicleProfiles.VehicleProfile = VehicleProfiles.get_profile(vehicle.entity_type)
@@ -455,7 +456,8 @@ func _update_enemy_vehicle_plan(
 
 	var has_trench: bool = trench_pos.x >= 0.0
 	var anchor: Vector2 = trench_pos if has_trench else Vector2(map_size_xz.x * 0.5, map_size_xz.y * DEFAULT_TRENCH_Z_RATIO)
-	var max_front_z: float = (anchor.y - 8.0) if has_trench else (map_size_xz.y - EDGE_MARGIN)
+	var trench_half_z: float = _get_max_trench_half_z(knowledge)
+	var max_front_z: float = (anchor.y - maxf(8.0, trench_half_z + 3.0)) if has_trench else (map_size_xz.y - EDGE_MARGIN)
 
 	var occupied: Array[Vector2] = []
 	for vehicle: TacticalEntityData in enemy_vehicles:
@@ -675,6 +677,16 @@ func _clamp_vehicle_pos(
 	var min_x: float = minf(EDGE_MARGIN, map_size_xz.x * 0.5)
 	var max_x: float = maxf(map_size_xz.x - EDGE_MARGIN, map_size_xz.x * 0.5)
 	return Vector2(clampf(pos.x, min_x, max_x), clampf(pos.y, min_z, max_z))
+
+
+func _get_max_trench_half_z(knowledge: AiKnowledge) -> float:
+	if knowledge == null:
+		return 3.0
+	var max_hz: float = 3.0
+	for trench: Dictionary in knowledge.get_known_trenches():
+		var hs: Vector2 = trench["half_size_xz"] as Vector2
+		max_hz = maxf(max_hz, hs.y)
+	return max_hz
 
 
 func _is_movable_unit(entity: TacticalEntityData) -> bool:
