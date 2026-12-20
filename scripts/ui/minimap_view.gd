@@ -28,6 +28,8 @@ const COLOR_SELECTION: Color = Color(1.0, 0.95, 0.40, 1.0)
 const COLOR_DESTINATION: Color = Color(0.45, 0.92, 1.0, 0.90)
 const COLOR_LABEL_DARK: Color = Color(0.05, 0.07, 0.06, 1.0)
 const COLOR_LABEL_LIGHT: Color = Color(0.95, 0.97, 0.95, 1.0)
+const COLOR_INACTIVE: Color = Color(0.46, 0.48, 0.46, 0.80)
+const COLOR_INACTIVE_CROSS: Color = Color(0.84, 0.86, 0.84, 0.92)
 
 var interaction_mode: InteractionMode = InteractionMode.SELECT
 var show_undetected: bool = false
@@ -228,6 +230,11 @@ func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> v
 
 func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
+	if not entity.is_active:
+		draw_circle(center, 4.0, COLOR_INACTIVE)
+		_draw_inactive_cross(center, 6.0)
+		return
+
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
@@ -258,6 +265,9 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var label_text: String = "БТР" if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR else "БМП"
 	_draw_centered_text(center, label_text, 11, COLOR_LABEL_LIGHT)
 
+	if not entity.is_active:
+		_draw_inactive_cross(center, 11.0)
+
 
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
@@ -269,6 +279,24 @@ func _draw_soldier(entity: TacticalEntityData) -> void:
 
 	var role_code: String = _get_role_short_code(entity.soldier_role)
 	_draw_centered_text(center, role_code, 10, COLOR_LABEL_DARK)
+
+	if not entity.is_active:
+		_draw_inactive_cross(center, 8.0)
+
+
+func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
+	draw_line(
+		center + Vector2(-half_extent, -half_extent),
+		center + Vector2(half_extent, half_extent),
+		COLOR_INACTIVE_CROSS,
+		2.0
+	)
+	draw_line(
+		center + Vector2(-half_extent, half_extent),
+		center + Vector2(half_extent, -half_extent),
+		COLOR_INACTIVE_CROSS,
+		2.0
+	)
 
 
 func _draw_selection_frame(entity: TacticalEntityData) -> void:
@@ -350,7 +378,7 @@ func _handle_right_click(click_pos: Vector2) -> void:
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
-	if selected == null or not _is_commandable_ally(selected):
+	if selected == null or not selected.is_active or not _is_commandable_ally(selected):
 		return
 
 	var map_size: Vector2 = _get_map_size_xz()
@@ -391,6 +419,8 @@ func _is_commandable_ally(entity: TacticalEntityData) -> bool:
 
 
 func _get_unit_color(entity: TacticalEntityData) -> Color:
+	if not entity.is_active:
+		return COLOR_INACTIVE
 	if entity.faction == TacticalTypes.Faction.ALLY:
 		return COLOR_ALLY
 	if not entity.is_detected:

@@ -3,10 +3,15 @@ extends Control
 
 const MINIMAP_COMPACT_SIZE: Vector2 = Vector2(260.0, 260.0)
 const MINIMAP_EXPANDED_SIZE: Vector2 = Vector2(520.0, 520.0)
+const MAX_EVENT_LOG_LINES: int = 3
+const DEFAULT_EVENT_LOG_TEXT: String = "Симуляция на паузе. Нажмите Старт или Space."
 
 signal interaction_mode_changed(mode: MinimapView.InteractionMode)
 signal show_undetected_changed(enabled: bool)
+signal reset_requested()
 
+@onready var sim_toggle_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/SimToggleButton
+@onready var sim_reset_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/SimResetButton
 @onready var mode_select_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeSelectButton
 @onready var mode_mine_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeMineButton
 @onready var mode_wire_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeWireButton
@@ -21,12 +26,17 @@ signal show_undetected_changed(enabled: bool)
 @onready var card_details_label: Label = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardDetailsLabel
 @onready var control_mode_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ControlModeButton
 @onready var clear_destination_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ClearDestinationButton
+@onready var event_log_label: Label = $RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox/EventLogLabel
 
 var _battle_state: BattleState = null
+var _simulation: TacticalSimulation = null
 var _is_minimap_expanded: bool = false
+var _event_log_lines: PackedStringArray = PackedStringArray()
 
 
 func _ready() -> void:
+	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
+	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
 	mode_select_button.pressed.connect(_on_mode_select_pressed)
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
@@ -38,7 +48,19 @@ func _ready() -> void:
 
 	_apply_minimap_size()
 	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
+	_update_sim_toggle_button()
+	clear_event_log()
 	_refresh_selected_card()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if _simulation == null:
+		return
+	if event is InputEventKey:
+		var key_event: InputEventKey = event as InputEventKey
+		if key_event.keycode == KEY_SPACE and key_event.pressed and not key_event.echo:
+			_simulation.toggle_running()
+			get_viewport().set_input_as_handled()
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -59,6 +81,25 @@ func bind_battle_state(state: BattleState) -> void:
 	_refresh_selected_card()
 
 
+func bind_simulation(simulation: TacticalSimulation) -> void:
+	if _simulation != null:
+		_disconnect_simulation(_simulation)
+
+	_simulation = simulation
+	if _simulation != null:
+		_simulation.running_changed.connect(_on_simulation_running_changed)
+		_simulation.event_logged.connect(_on_simulation_event_logged)
+
+	_update_sim_toggle_button()
+	_refresh_selected_card()
+
+
+func clear_event_log() -> void:
+	_event_log_lines.clear()
+	if event_log_label != null:
+		event_log_label.text = DEFAULT_EVENT_LOG_TEXT
+
+
 func set_minimap_expanded(expanded: bool) -> void:
 	if _is_minimap_expanded == expanded:
 		return
@@ -77,6 +118,13 @@ func _apply_minimap_size() -> void:
 	minimap_view.queue_redraw()
 
 
+func _update_sim_toggle_button() -> void:
+	if sim_toggle_button == null:
+		return
+	var running: bool = _simulation != null and _simulation.is_running
+	sim_toggle_button.text = "Пауза" if running else "Старт"
+
+
 func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 	mode_select_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.SELECT)
 	mode_mine_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.PLACE_MINE)
@@ -86,7 +134,7 @@ func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 
 	match mode:
 		MinimapView.InteractionMode.SELECT:
-			hint_label.text = "ЛКМ — выбрать | ПКМ — цель | WASD/Q/E — камера"
+			hint_label.text = "ЛКМ — выбрать | ПКМ — цель | Space — старт/пауза"
 		MinimapView.InteractionMode.PLACE_MINE:
 			hint_label.text = "ЛКМ по полю или карте — установить мину (3 м)"
 		MinimapView.InteractionMode.PLACE_BARBED_WIRE:
@@ -110,8 +158,10 @@ func _refresh_squad_list() -> void:
 	for entity: TacticalEntityData in allied_units:
 		var prefix: String = _get_short_tag(entity)
 		var short_name: String = _format_list_name(entity.display_name)
-		var mode_tag: String = "АВТО" if entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS else "РУЧН"
-		var item_text: String = "[%s] %s (%s)" % [prefix, short_name, mode_tag]
+		var status_tag: String = "НЕАКТ"
+		if entity.is_active:
+			status_tag = "АВТО" if entity.control_mode == TacticalTypes.ControlMode.AUTONOMOUS else "РУЧН"
+		var item_text: String = "[%s] %s (%s)" % [prefix, short_name, status_tag]
 		var idx: int = squad_unit_list.add_item(item_text)
 		squad_unit_list.set_item_metadata(idx, entity.id)
 
@@ -145,7 +195,8 @@ func _refresh_selected_card() -> void:
 		clear_destination_button.visible = false
 		return
 
-	var can_command: bool = _is_commandable_ally(entity)
+	var can_command: bool = _is_commandable_ally(entity) and entity.is_active
+	var is_unit: bool = _is_unit_type(entity.entity_type)
 	var lines: PackedStringArray = PackedStringArray()
 	lines.append("Название: %s (ID %d)" % [entity.display_name, entity.id])
 	lines.append("Фракция: %s" % _format_faction(entity.faction))
@@ -154,8 +205,10 @@ func _refresh_selected_card() -> void:
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 		lines.append("Роль: %s" % _format_soldier_role(entity.soldier_role))
 
-	if can_command:
+	if is_unit:
 		lines.append("Режим: %s" % _format_control_mode(entity.control_mode))
+		var ai_label: String = _get_ai_state_text(entity)
+		lines.append("Состояние ИИ: %s" % ai_label)
 
 	lines.append("Позиция (X, Z): (%.1f, %.1f) м" % [entity.position_xz.x, entity.position_xz.y])
 
@@ -179,14 +232,24 @@ func _refresh_selected_card() -> void:
 	clear_destination_button.visible = can_command and entity.has_destination
 
 
-func _is_commandable_ally(entity: TacticalEntityData) -> bool:
-	if entity.faction != TacticalTypes.Faction.ALLY:
-		return false
+func _get_ai_state_text(entity: TacticalEntityData) -> String:
+	if not entity.is_active:
+		return "Неактивен"
+	if _simulation != null:
+		return _simulation.get_ai_state_label(entity.id)
+	return "Ожидание"
+
+
+func _is_unit_type(entity_type: TacticalTypes.EntityType) -> bool:
 	return (
-		entity.entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+		entity_type == TacticalTypes.EntityType.SOLDIER
+		or entity_type == TacticalTypes.EntityType.VEHICLE_BTR
+		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
 	)
+
+
+func _is_commandable_ally(entity: TacticalEntityData) -> bool:
+	return entity.faction == TacticalTypes.Faction.ALLY and _is_unit_type(entity.entity_type)
 
 
 func _format_list_name(raw_name: String) -> String:
@@ -276,6 +339,36 @@ func _disconnect_battle_state(state: BattleState) -> void:
 		state.scenario_loaded.disconnect(_on_scenario_loaded)
 
 
+func _disconnect_simulation(simulation: TacticalSimulation) -> void:
+	if simulation.running_changed.is_connected(_on_simulation_running_changed):
+		simulation.running_changed.disconnect(_on_simulation_running_changed)
+	if simulation.event_logged.is_connected(_on_simulation_event_logged):
+		simulation.event_logged.disconnect(_on_simulation_event_logged)
+
+
+func _on_sim_toggle_pressed() -> void:
+	if _simulation != null:
+		_simulation.toggle_running()
+
+
+func _on_sim_reset_pressed() -> void:
+	reset_requested.emit()
+
+
+func _on_simulation_running_changed(running: bool) -> void:
+	_update_sim_toggle_button()
+	if _event_log_lines.is_empty():
+		event_log_label.text = "Симуляция запущена." if running else DEFAULT_EVENT_LOG_TEXT
+
+
+func _on_simulation_event_logged(message: String) -> void:
+	_event_log_lines.append(message)
+	while _event_log_lines.size() > MAX_EVENT_LOG_LINES:
+		_event_log_lines.remove_at(0)
+	event_log_label.text = "\n".join(_event_log_lines)
+	_refresh_selected_card()
+
+
 func _on_mode_select_pressed() -> void:
 	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
 
@@ -308,7 +401,7 @@ func _on_control_mode_button_pressed() -> void:
 	if _battle_state == null or _battle_state.selected_entity_id == BattleState.NO_SELECTION:
 		return
 	var entity: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
-	if entity == null or not _is_commandable_ally(entity):
+	if entity == null or not entity.is_active or not _is_commandable_ally(entity):
 		return
 
 	var next_mode: TacticalTypes.ControlMode = (

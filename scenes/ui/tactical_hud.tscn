@@ -52,19 +52,35 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
 layout_mode = 2
 theme_override_constants/separation = 8
 
+[node name="SimToggleButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Старт"
+
+[node name="SimResetButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Сброс"
+
+[node name="VSeparatorSim" type="VSeparator" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+layout_mode = 2
+
 [node name="ModeSelectButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
+focus_mode = 0
 toggle_mode = true
 button_pressed = true
 text = "Выбор"
 
 [node name="ModeMineButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
+focus_mode = 0
 toggle_mode = true
 text = "Мина"
 
 [node name="ModeWireButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
+focus_mode = 0
 toggle_mode = true
 text = "Проволока"
 
@@ -73,6 +89,7 @@ layout_mode = 2
 
 [node name="ShowUndetectedCheck" type="CheckBox" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
 layout_mode = 2
+focus_mode = 0
 text = "Показать скрытых врагов"
 
 [node name="Spacer" type="Control" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
@@ -131,6 +148,7 @@ text = "Тактическая карта"
 
 [node name="MinimapToggleButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox"]
 layout_mode = 2
+focus_mode = 0
 text = "Развернуть"
 
 [node name="MinimapView" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox" instance=ExtResource("2_minimap")]
@@ -208,8 +226,36 @@ theme_override_constants/separation = 6
 [node name="ControlModeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
+focus_mode = 0
 text = "Режим: Ручной"
 
 [node name="ClearDestinationButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
 layout_mode = 2
+focus_mode = 0
 text = "Сбросить цель"
+
+[node name="EventLogPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+
+[node name="EventLogMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 8
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 8
+theme_override_constants/margin_bottom = 6
+
+[node name="EventLogVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="EventLogTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox"]
+layout_mode = 2
+text = "События"
+
+[node name="EventLogLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox"]
+layout_mode = 2
+autowrap_mode = 3
+text = "Симуляция на паузе. Нажмите Старт или Space."

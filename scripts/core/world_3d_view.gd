@@ -134,7 +134,7 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
-	if selected == null or not _is_commandable_ally(selected):
+	if selected == null or not selected.is_active or not _is_commandable_ally(selected):
 		return
 
 	var ground_hit: Dictionary = _raycast_ground(screen_pos)
