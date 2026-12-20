@@ -157,6 +157,30 @@ func move_entity(entity_id: int, new_position_xz: Vector2) -> bool:
 	return true
 
 
+func set_entity_detected(entity_id: int, detected: bool) -> bool:
+	var entity: TacticalEntityData = get_entity(entity_id)
+	if entity == null:
+		return false
+
+	if entity.is_detected != detected:
+		entity.is_detected = detected
+		entity_updated.emit(entity)
+	return true
+
+
+func set_entity_active(entity_id: int, active: bool) -> bool:
+	var entity: TacticalEntityData = get_entity(entity_id)
+	if entity == null:
+		return false
+
+	if entity.is_active != active:
+		entity.is_active = active
+		if not active and entity.has_destination:
+			entity.clear_destination()
+		entity_updated.emit(entity)
+	return true
+
+
 func _allocate_id() -> int:
 	while _entities.has(_next_entity_id):
 		_next_entity_id += 1
