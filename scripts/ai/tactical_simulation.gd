@@ -17,17 +17,16 @@ const ARRIVAL_THRESHOLD: float = 0.3
 const WIRE_SLOW_SOLDIER: float = 0.35
 const WIRE_SLOW_VEHICLE: float = 0.85
 
-const DETECT_RADIUS_SOLDIER: float = 36.0
-const DETECT_RADIUS_VEHICLE: float = 46.0
+const DETECT_RADIUS_SOLDIER: float = 46.0
+const DETECT_RADIUS_VEHICLE: float = 60.0
 
 const ALLY_PATROL_OFFSET_X: float = 0.75
 const ALLY_PATROL_SPEED_FACTOR: float = 0.35
 const ALLY_HOME_RETURN_THRESHOLD: float = 2.0
-const ALLY_WATCH_RADIUS: float = 42.0
-const ENEMY_DEFAULT_TRENCH_X: float = 50.0
-const ENEMY_DEFAULT_TRENCH_Z: float = 62.0
-const ENEMY_TRENCH_MIN_X: float = 36.0
-const ENEMY_TRENCH_MAX_X: float = 64.0
+const ALLY_WATCH_RADIUS: float = 56.0
+const ENEMY_DEFAULT_TRENCH_X: float = 90.0
+const ENEMY_DEFAULT_TRENCH_Z: float = 112.0
+const ENEMY_TRENCH_HALF_SPAN_X: float = 34.0
 
 signal running_changed(running: bool)
 signal event_logged(message: String)
@@ -233,10 +232,12 @@ func _step_autonomous_enemy(
 	trench_target: Vector2
 ) -> void:
 	var home_xz: Vector2 = _home_positions.get(entity.id, entity.position_xz)
+	var min_x: float = maxf(trench_target.x - ENEMY_TRENCH_HALF_SPAN_X, 0.0)
+	var max_x: float = minf(trench_target.x + ENEMY_TRENCH_HALF_SPAN_X, map_size.x)
 	var target_x: float = clampf(
 		lerpf(home_xz.x, trench_target.x, 0.15),
-		ENEMY_TRENCH_MIN_X,
-		ENEMY_TRENCH_MAX_X
+		min_x,
+		max_x
 	)
 	var advance_target: Vector2 = Vector2(target_x, trench_target.y).clamp(Vector2.ZERO, map_size)
 

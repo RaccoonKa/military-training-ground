@@ -1,33 +1,34 @@
 class_name TrenchGeometry
 extends RefCounted
 
-const CHANNEL_HALF_WIDTH: float = 0.95
-const WALL_THICKNESS: float = 0.22
-const WALL_HEIGHT: float = 1.18
-const BERM_TOP_WIDTH: float = 0.45
-const BERM_SLOPE_WIDTH: float = 0.60
+const CHANNEL_HALF_WIDTH: float = 1.15
+const WALL_THICKNESS: float = 0.26
+const WALL_HEIGHT: float = 1.28
+const BERM_TOP_WIDTH: float = 0.55
+const BERM_SLOPE_WIDTH: float = 0.75
+const MIN_MITER_DENOM: float = 0.42
 
 
 static func get_centerline_points() -> PackedVector2Array:
 	return PackedVector2Array([
-		Vector2(-24.8, 2.4),
-		Vector2(-22.0, 2.4),
-		Vector2(-22.0, -2.2),
-		Vector2(-16.6, -2.2),
-		Vector2(-16.6, 2.4),
-		Vector2(-11.8, 2.4),
-		Vector2(-11.8, -2.2),
-		Vector2(-4.2, -2.2),
-		Vector2(-4.2, 2.4),
-		Vector2(4.2, 2.4),
-		Vector2(4.2, -2.4),
-		Vector2(10.8, -2.4),
-		Vector2(10.8, 2.4),
-		Vector2(15.6, 2.4),
-		Vector2(15.6, -2.0),
-		Vector2(23.4, -2.0),
-		Vector2(23.4, 2.4),
-		Vector2(26.2, 2.4),
+		Vector2(-44.0, 5.2),
+		Vector2(-39.5, 2.2),
+		Vector2(-36.0, -3.8),
+		Vector2(-27.0, -3.8),
+		Vector2(-29.0, 3.6),
+		Vector2(-18.5, 4.2),
+		Vector2(-15.0, -4.4),
+		Vector2(-4.0, -3.0),
+		Vector2(-2.0, 4.0),
+		Vector2(5.5, 4.0),
+		Vector2(7.5, -5.0),
+		Vector2(18.5, -4.4),
+		Vector2(16.5, 3.8),
+		Vector2(26.5, 3.6),
+		Vector2(30.5, -3.4),
+		Vector2(41.5, -2.0),
+		Vector2(44.5, 4.8),
+		Vector2(49.0, 6.6),
 	])
 
 
@@ -56,8 +57,8 @@ static func get_offset_polyline(points: PackedVector2Array, left_offset: float) 
 			if miter_sum.length_squared() < 0.001:
 				result[i] = points[i] + n_in * left_offset
 			else:
-				var denom: float = maxf(n_in.dot(miter_sum.normalized()), 0.5)
 				var miter_dir: Vector2 = miter_sum.normalized()
+				var denom: float = maxf(n_in.dot(miter_dir), MIN_MITER_DENOM)
 				result[i] = points[i] + miter_dir * (left_offset / denom)
 
 	return result

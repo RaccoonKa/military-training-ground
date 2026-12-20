@@ -169,24 +169,25 @@ func _draw() -> void:
 func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 	var font: Font = ThemeDB.fallback_font
 	var font_size: int = 10
+	var step: float = 20.0 if maxf(map_size.x, map_size.y) >= 150.0 else GRID_STEP_METERS
 
-	var x: float = GRID_STEP_METERS
+	var x: float = step
 	while x < map_size.x:
 		var top: Vector2 = world_xz_to_local(Vector2(x, 0.0))
 		var bottom: Vector2 = world_xz_to_local(Vector2(x, map_size.y))
 		draw_line(top, bottom, COLOR_GRID, 1.0)
 		if font != null:
 			draw_string(font, top + Vector2(2.0, 11.0), "%d" % int(x), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
-		x += GRID_STEP_METERS
+		x += step
 
-	var z: float = GRID_STEP_METERS
+	var z: float = step
 	while z < map_size.y:
 		var left: Vector2 = world_xz_to_local(Vector2(0.0, z))
 		var right: Vector2 = world_xz_to_local(Vector2(map_size.x, z))
 		draw_line(left, right, COLOR_GRID, 1.0)
 		if font != null:
 			draw_string(font, left + Vector2(3.0, -3.0), "%d" % int(z), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
-		z += GRID_STEP_METERS
+		z += step
 
 	if font != null:
 		draw_string(font, map_rect.position + Vector2(4.0, 12.0), "0 м", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)

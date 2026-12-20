@@ -7,11 +7,11 @@ const TEX_EARTH: Texture2D = preload("res://assets/textures/trench_earth.png")
 
 const FLOOR_Y: float = 0.03
 const DUCKBOARD_Y: float = 0.06
-const POST_RADIUS: float = 0.085
-const POST_HEIGHT: float = 1.28
-const POST_SPACING: float = 2.1
-const CROSSBEAM_RADIUS: float = 0.075
-const CROSSBEAM_Y: float = 1.12
+const POST_RADIUS: float = 0.095
+const POST_HEIGHT: float = 1.38
+const POST_SPACING: float = 2.4
+const CROSSBEAM_RADIUS: float = 0.085
+const CROSSBEAM_Y: float = 1.22
 
 
 func _ready() -> void:
@@ -20,6 +20,7 @@ func _ready() -> void:
 
 func rebuild_trench() -> void:
 	for child: Node in get_children():
+		remove_child(child)
 		child.queue_free()
 
 	var center: PackedVector2Array = TrenchGeometry.get_centerline_points()
@@ -282,7 +283,7 @@ func _append_vertical_post(st: SurfaceTool, pos_xz: Vector2) -> void:
 
 func _append_duckboard_segment(st: SurfaceTool, a: Vector2, b: Vector2) -> void:
 	var dir: Vector2 = (b - a).normalized()
-	var side: Vector2 = Vector2(-dir.y, dir.x) * 0.52
+	var side: Vector2 = Vector2(-dir.y, dir.x) * 0.64
 	var inset_a: Vector2 = a + dir * 0.25
 	var inset_b: Vector2 = b - dir * 0.25
 	if inset_a.distance_to(inset_b) < 0.4:
