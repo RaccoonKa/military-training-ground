@@ -1,32 +1,46 @@
 class_name TacticalHud
 extends Control
 
-const MINIMAP_COMPACT_SIZE: Vector2 = Vector2(260.0, 260.0)
-const MINIMAP_EXPANDED_SIZE: Vector2 = Vector2(520.0, 520.0)
-const MAX_EVENT_LOG_LINES: int = 3
-const DEFAULT_EVENT_LOG_TEXT: String = "Симуляция на паузе. Нажмите Старт или Space."
+const MINIMAP_COMPACT_SIZE: Vector2 = Vector2(246.0, 246.0)
+const MINIMAP_EXPANDED_SIZE: Vector2 = Vector2(460.0, 460.0)
+const MAX_EVENT_LOG_LINES: int = 2
+const DEFAULT_EVENT_LOG_TEXT: String = "Симуляция на паузе · Space — старт"
 
 signal interaction_mode_changed(mode: MinimapView.InteractionMode)
 signal show_undetected_changed(enabled: bool)
 signal reset_requested()
 
-@onready var sim_toggle_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/SimToggleButton
-@onready var sim_reset_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/SimResetButton
-@onready var mode_select_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeSelectButton
-@onready var mode_mine_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeMineButton
-@onready var mode_wire_button: Button = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ModeWireButton
-@onready var show_undetected_check: CheckBox = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/ShowUndetectedCheck
-@onready var hint_label: Label = $RootMargin/MainVBox/TopToolbar/ToolbarHBox/HintLabel
+@onready var sim_toggle_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimToggleButton
+@onready var sim_reset_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimResetButton
+@onready var sim_status_label: Label = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimStatusLabel
 
-@onready var minimap_panel: PanelContainer = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel
-@onready var minimap_toggle_button: Button = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox/MinimapToggleButton
-@onready var minimap_view: MinimapView = $RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapView
+@onready var engineering_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/EngineeringMenuButton
+@onready var view_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/ViewMenuButton
+@onready var squad_drawer_button: Button = $RootMargin/OverlayRoot/TopBarRow/SquadTogglePill/SquadDrawerButton
 
-@onready var squad_unit_list: ItemList = $RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel/SquadMargin/SquadVBox/SquadUnitList
-@onready var card_details_label: Label = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardDetailsLabel
-@onready var control_mode_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ControlModeButton
-@onready var clear_destination_button: Button = $RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox/ClearDestinationButton
-@onready var event_log_label: Label = $RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox/EventLogLabel
+@onready var engineering_dropdown: PanelContainer = $RootMargin/OverlayRoot/EngineeringDropdown
+@onready var mode_select_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeSelectButton
+@onready var mode_mine_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeMineButton
+@onready var mode_wire_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeWireButton
+
+@onready var view_dropdown: PanelContainer = $RootMargin/OverlayRoot/ViewDropdown
+@onready var show_undetected_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowUndetectedCheck
+@onready var show_radar_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowRadarCheck
+@onready var show_events_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowEventsCheck
+
+@onready var squad_drawer: PanelContainer = $RootMargin/OverlayRoot/RightColumn/SquadDrawer
+@onready var squad_unit_list: ItemList = $RootMargin/OverlayRoot/RightColumn/SquadDrawer/SquadVBox/SquadUnitList
+@onready var card_panel: PanelContainer = $RootMargin/OverlayRoot/RightColumn/CardPanel
+@onready var close_card_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardHeaderHBox/CloseCardButton
+@onready var card_details_label: Label = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardDetailsLabel
+@onready var control_mode_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/ControlModeButton
+@onready var clear_destination_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/ClearDestinationButton
+
+@onready var radar_dock: VBoxContainer = $RootMargin/OverlayRoot/RadarDock
+@onready var minimap_toggle_button: Button = $RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox/MinimapToggleButton
+@onready var minimap_view: MinimapView = $RootMargin/OverlayRoot/RadarDock/MinimapView
+@onready var event_toast: PanelContainer = $RootMargin/OverlayRoot/EventToast
+@onready var event_log_label: Label = $RootMargin/OverlayRoot/EventToast/EventLogLabel
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
@@ -35,14 +49,24 @@ var _event_log_lines: PackedStringArray = PackedStringArray()
 
 
 func _ready() -> void:
+	_apply_modern_button_styles()
+
 	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
+	engineering_menu_button.pressed.connect(_on_engineering_menu_pressed)
+	view_menu_button.pressed.connect(_on_view_menu_pressed)
+	squad_drawer_button.pressed.connect(_on_squad_drawer_pressed)
+
 	mode_select_button.pressed.connect(_on_mode_select_pressed)
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
 	show_undetected_check.toggled.connect(_on_show_undetected_toggled)
+	show_radar_check.toggled.connect(_on_show_radar_toggled)
+	show_events_check.toggled.connect(_on_show_events_toggled)
+
 	minimap_toggle_button.pressed.connect(_on_minimap_toggle_pressed)
 	squad_unit_list.item_selected.connect(_on_squad_item_selected)
+	close_card_button.pressed.connect(_on_close_card_pressed)
 	control_mode_button.pressed.connect(_on_control_mode_button_pressed)
 	clear_destination_button.pressed.connect(_on_clear_destination_button_pressed)
 
@@ -54,12 +78,21 @@ func _ready() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if _simulation == null:
-		return
-	if event is InputEventKey:
+	if event is InputEventMouseButton:
+		var mb: InputEventMouseButton = event as InputEventMouseButton
+		if mb.pressed:
+			_close_dropdowns()
+	elif event is InputEventKey:
 		var key_event: InputEventKey = event as InputEventKey
-		if key_event.keycode == KEY_SPACE and key_event.pressed and not key_event.echo:
+		if not key_event.pressed or key_event.echo:
+			return
+		if key_event.keycode == KEY_SPACE and _simulation != null:
 			_simulation.toggle_running()
+			get_viewport().set_input_as_handled()
+		elif key_event.keycode == KEY_ESCAPE:
+			_close_dropdowns()
+			if _battle_state != null:
+				_battle_state.clear_selection()
 			get_viewport().set_input_as_handled()
 
 
@@ -111,9 +144,51 @@ func is_minimap_expanded() -> bool:
 	return _is_minimap_expanded
 
 
+func _apply_modern_button_styles() -> void:
+	var btn_normal: StyleBoxFlat = _make_button_box(Color(0.10, 0.16, 0.14, 0.92), Color(0.24, 0.44, 0.35, 0.75))
+	var btn_hover: StyleBoxFlat = _make_button_box(Color(0.15, 0.25, 0.21, 0.96), Color(0.32, 0.66, 0.50, 0.95))
+	var btn_pressed: StyleBoxFlat = _make_button_box(Color(0.16, 0.42, 0.32, 0.98), Color(0.38, 0.84, 0.64, 1.0))
+
+	var standard_buttons: Array[Button] = [
+		sim_reset_button,
+		engineering_menu_button,
+		view_menu_button,
+		squad_drawer_button,
+		mode_select_button,
+		mode_mine_button,
+		mode_wire_button,
+		minimap_toggle_button,
+		close_card_button,
+		control_mode_button,
+		clear_destination_button,
+	]
+	for btn: Button in standard_buttons:
+		btn.add_theme_stylebox_override("normal", btn_normal)
+		btn.add_theme_stylebox_override("hover", btn_hover)
+		btn.add_theme_stylebox_override("pressed", btn_pressed)
+
+	var list_bg: StyleBoxFlat = _make_button_box(Color(0.03, 0.055, 0.048, 0.88), Color(0.18, 0.34, 0.27, 0.65))
+	squad_unit_list.add_theme_stylebox_override("panel", list_bg)
+
+
+func _make_button_box(bg: Color, border: Color) -> StyleBoxFlat:
+	var box: StyleBoxFlat = StyleBoxFlat.new()
+	box.bg_color = bg
+	box.border_color = border
+	box.set_border_width_all(1)
+	box.set_corner_radius_all(6)
+	box.content_margin_left = 10.0
+	box.content_margin_right = 10.0
+	box.content_margin_top = 5.0
+	box.content_margin_bottom = 5.0
+	return box
+
+
 func _apply_minimap_size() -> void:
 	var target_size: Vector2 = MINIMAP_EXPANDED_SIZE if _is_minimap_expanded else MINIMAP_COMPACT_SIZE
 	minimap_view.custom_minimum_size = target_size
+	radar_dock.offset_top = -(target_size.y + 46.0)
+	radar_dock.offset_right = target_size.x
 	minimap_toggle_button.text = "Свернуть" if _is_minimap_expanded else "Развернуть"
 	minimap_view.queue_redraw()
 
@@ -123,6 +198,18 @@ func _update_sim_toggle_button() -> void:
 		return
 	var running: bool = _simulation != null and _simulation.is_running
 	sim_toggle_button.text = "Пауза" if running else "Старт"
+	sim_status_label.text = "● В БОЮ" if running else "● ПАУЗА"
+	sim_status_label.add_theme_color_override(
+		"font_color",
+		Color(0.32, 0.92, 0.64, 1.0) if running else Color(0.76, 0.78, 0.70, 0.85)
+	)
+
+	var accent_bg: Color = Color(0.56, 0.38, 0.12, 0.95) if running else Color(0.14, 0.44, 0.31, 0.96)
+	var accent_hover: Color = Color(0.68, 0.46, 0.16, 0.98) if running else Color(0.18, 0.56, 0.40, 0.98)
+	var accent_border: Color = Color(0.95, 0.72, 0.30, 0.95) if running else Color(0.36, 0.86, 0.62, 0.95)
+	sim_toggle_button.add_theme_stylebox_override("normal", _make_button_box(accent_bg, accent_border))
+	sim_toggle_button.add_theme_stylebox_override("hover", _make_button_box(accent_hover, accent_border))
+	sim_toggle_button.add_theme_stylebox_override("pressed", _make_button_box(accent_hover, accent_border))
 
 
 func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
@@ -134,16 +221,28 @@ func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 
 	match mode:
 		MinimapView.InteractionMode.SELECT:
-			hint_label.text = "ЛКМ — выбор | ПКМ — цель | Space — пауза"
+			engineering_menu_button.text = "Инженерные: Выбор ▾"
 		MinimapView.InteractionMode.PLACE_MINE:
-			hint_label.text = "ЛКМ по полю или карте — установить мину (3 м)"
+			engineering_menu_button.text = "Инженерные: Мина ▾"
 		MinimapView.InteractionMode.PLACE_BARBED_WIRE:
-			hint_label.text = "ЛКМ по полю или карте — установить проволоку (4 м)"
+			engineering_menu_button.text = "Инженерные: Проволока ▾"
+
+
+func _close_dropdowns() -> void:
+	engineering_dropdown.visible = false
+	view_dropdown.visible = false
+
+
+func _position_dropdown_under(dropdown: PanelContainer, anchor_btn: Button) -> void:
+	var btn_rect: Rect2 = anchor_btn.get_global_rect()
+	var root_pos: Vector2 = dropdown.get_parent().get_global_rect().position
+	dropdown.position = Vector2(btn_rect.position.x - root_pos.x, btn_rect.end.y - root_pos.y + 8.0)
 
 
 func _refresh_squad_list() -> void:
 	squad_unit_list.clear()
 	if _battle_state == null:
+		squad_drawer_button.text = "Отделение (0) ▾"
 		return
 
 	var allied_units: Array[TacticalEntityData] = []
@@ -165,6 +264,8 @@ func _refresh_squad_list() -> void:
 		var idx: int = squad_unit_list.add_item(item_text)
 		squad_unit_list.set_item_metadata(idx, entity.id)
 
+	var arrow: String = "▴" if squad_drawer.visible else "▾"
+	squad_drawer_button.text = "Отделение (%d) %s" % [allied_units.size(), arrow]
 	_sync_squad_list_selection()
 
 
@@ -183,42 +284,43 @@ func _sync_squad_list_selection() -> void:
 
 func _refresh_selected_card() -> void:
 	if _battle_state == null or _battle_state.selected_entity_id == BattleState.NO_SELECTION:
-		card_details_label.text = "Объект не выбран.\nКликните в 3D, на миникарте или в списке."
+		card_panel.visible = false
+		card_details_label.text = "Объект не выбран."
 		control_mode_button.visible = false
 		clear_destination_button.visible = false
 		return
 
 	var entity: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
 	if entity == null:
+		card_panel.visible = false
 		card_details_label.text = "Объект не найден."
 		control_mode_button.visible = false
 		clear_destination_button.visible = false
 		return
 
+	card_panel.visible = true
 	var can_command: bool = _is_commandable_ally(entity) and entity.is_active
 	var is_unit: bool = _is_unit_type(entity.entity_type)
 	var lines: PackedStringArray = PackedStringArray()
-	lines.append("Название: %s (ID %d)" % [entity.display_name, entity.id])
-	lines.append("Фракция: %s" % _format_faction(entity.faction))
-	lines.append("Тип: %s" % _format_entity_type(entity.entity_type))
+	lines.append("%s (ID %d)" % [entity.display_name, entity.id])
+	lines.append("Фракция: %s · %s" % [_format_faction(entity.faction), _format_entity_type(entity.entity_type)])
 
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 		lines.append("Роль: %s" % _format_soldier_role(entity.soldier_role))
 
 	if is_unit:
 		lines.append("Режим: %s" % _format_control_mode(entity.control_mode))
-		var ai_label: String = _get_ai_state_text(entity)
-		lines.append("Состояние ИИ: %s" % ai_label)
+		lines.append("Состояние ИИ: %s" % _get_ai_state_text(entity))
 
-	lines.append("Позиция (X, Z): (%.1f, %.1f) м" % [entity.position_xz.x, entity.position_xz.y])
+	lines.append("Позиция: (%.1f, %.1f) м" % [entity.position_xz.x, entity.position_xz.y])
 
 	if entity.has_destination:
-		lines.append("Цель (X, Z): (%.1f, %.1f) м" % [entity.destination_xz.x, entity.destination_xz.y])
-	else:
-		lines.append("Цель (X, Z): не задана")
+		lines.append("Цель: (%.1f, %.1f) м" % [entity.destination_xz.x, entity.destination_xz.y])
 
-	lines.append("Обнаружение: %s" % ("обнаружен" if entity.is_detected else "скрыт"))
-	lines.append("Статус: %s" % ("активен" if entity.is_active else "выведен из строя"))
+	lines.append("Статус: %s · %s" % [
+		"обнаружен" if entity.is_detected else "скрыт",
+		"активен" if entity.is_active else "выведен из строя",
+	])
 
 	if entity.effect_radius > 0.0:
 		lines.append("Радиус действия: %.1f м" % entity.effect_radius)
@@ -352,13 +454,41 @@ func _on_sim_toggle_pressed() -> void:
 
 
 func _on_sim_reset_pressed() -> void:
+	_close_dropdowns()
 	reset_requested.emit()
+
+
+func _on_engineering_menu_pressed() -> void:
+	var will_open: bool = not engineering_dropdown.visible
+	_close_dropdowns()
+	if will_open:
+		_position_dropdown_under(engineering_dropdown, engineering_menu_button)
+		engineering_dropdown.visible = true
+
+
+func _on_view_menu_pressed() -> void:
+	var will_open: bool = not view_dropdown.visible
+	_close_dropdowns()
+	if will_open:
+		_position_dropdown_under(view_dropdown, view_menu_button)
+		view_dropdown.visible = true
+
+
+func _on_squad_drawer_pressed() -> void:
+	_close_dropdowns()
+	squad_drawer.visible = not squad_drawer.visible
+	_refresh_squad_list()
+
+
+func _on_close_card_pressed() -> void:
+	if _battle_state != null:
+		_battle_state.clear_selection()
 
 
 func _on_simulation_running_changed(running: bool) -> void:
 	_update_sim_toggle_button()
 	if _event_log_lines.is_empty():
-		event_log_label.text = "Симуляция запущена." if running else DEFAULT_EVENT_LOG_TEXT
+		event_log_label.text = "Симуляция запущена · ЛКМ — выбор, ПКМ — цель" if running else DEFAULT_EVENT_LOG_TEXT
 
 
 func _on_simulation_event_logged(message: String) -> void:
@@ -371,19 +501,30 @@ func _on_simulation_event_logged(message: String) -> void:
 
 func _on_mode_select_pressed() -> void:
 	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
+	_close_dropdowns()
 
 
 func _on_mode_mine_pressed() -> void:
 	_apply_interaction_mode(MinimapView.InteractionMode.PLACE_MINE)
+	_close_dropdowns()
 
 
 func _on_mode_wire_pressed() -> void:
 	_apply_interaction_mode(MinimapView.InteractionMode.PLACE_BARBED_WIRE)
+	_close_dropdowns()
 
 
 func _on_show_undetected_toggled(toggled_on: bool) -> void:
 	minimap_view.set_show_undetected(toggled_on)
 	show_undetected_changed.emit(toggled_on)
+
+
+func _on_show_radar_toggled(toggled_on: bool) -> void:
+	radar_dock.visible = toggled_on
+
+
+func _on_show_events_toggled(toggled_on: bool) -> void:
+	event_toast.visible = toggled_on
 
 
 func _on_minimap_toggle_pressed() -> void:

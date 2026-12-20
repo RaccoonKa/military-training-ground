@@ -1,19 +1,55 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/tactical_hud.gd" id="1_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/minimap_view.tscn" id="2_minimap"]
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_panel"]
-bg_color = Color(0.09, 0.11, 0.10, 0.84)
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pill"]
+content_margin_left = 10.0
+content_margin_top = 6.0
+content_margin_right = 10.0
+content_margin_bottom = 6.0
+bg_color = Color(0.045, 0.075, 0.065, 0.84)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.36, 0.44, 0.38, 0.85)
-corner_radius_top_left = 4
-corner_radius_top_right = 4
-corner_radius_bottom_right = 4
-corner_radius_bottom_left = 4
+border_color = Color(0.22, 0.44, 0.34, 0.78)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_popover"]
+content_margin_left = 12.0
+content_margin_top = 10.0
+content_margin_right = 12.0
+content_margin_bottom = 10.0
+bg_color = Color(0.04, 0.07, 0.06, 0.92)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.26, 0.54, 0.41, 0.88)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_toast"]
+content_margin_left = 14.0
+content_margin_top = 8.0
+content_margin_right = 14.0
+content_margin_bottom = 8.0
+bg_color = Color(0.04, 0.07, 0.06, 0.82)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.26, 0.62, 0.46, 0.85)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
 
 [node name="TacticalHud" type="Control"]
 layout_mode = 3
@@ -33,229 +69,300 @@ anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
-theme_override_constants/margin_left = 10
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 10
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 12
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 12
 
-[node name="MainVBox" type="VBoxContainer" parent="RootMargin"]
+[node name="OverlayRoot" type="Control" parent="RootMargin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 8
 
-[node name="TopToolbar" type="PanelContainer" parent="RootMargin/MainVBox"]
+[node name="TopBarRow" type="HBoxContainer" parent="RootMargin/OverlayRoot"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 42.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="SimPill" type="PanelContainer" parent="RootMargin/OverlayRoot/TopBarRow"]
 layout_mode = 2
 mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
 
-[node name="ToolbarHBox" type="HBoxContainer" parent="RootMargin/MainVBox/TopToolbar"]
+[node name="SimHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/TopBarRow/SimPill"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
-[node name="SimToggleButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="SimToggleButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox"]
 layout_mode = 2
 focus_mode = 0
 text = "Старт"
 
-[node name="SimResetButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="SimResetButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox"]
 layout_mode = 2
 focus_mode = 0
+tooltip_text = "Сбросить сценарий к начальной расстановке"
 text = "Сброс"
 
-[node name="VSeparatorSim" type="VSeparator" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="SimStatusLabel" type="Label" parent="RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(0.68, 0.78, 0.72, 0.9)
+theme_override_font_sizes/font_size = 12
+text = "● ПАУЗА"
 
-[node name="ModeSelectButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ToolsPill" type="PanelContainer" parent="RootMargin/OverlayRoot/TopBarRow"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
+
+[node name="ToolsHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/TopBarRow/ToolsPill"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EngineeringMenuButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Инженерные: Выбор ▾"
+
+[node name="ViewMenuButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Вид ▾"
+
+[node name="TopSpacer" type="Control" parent="RootMargin/OverlayRoot/TopBarRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
+[node name="SquadTogglePill" type="PanelContainer" parent="RootMargin/OverlayRoot/TopBarRow"]
+layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
+
+[node name="SquadDrawerButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/SquadTogglePill"]
+layout_mode = 2
+focus_mode = 0
+text = "Отделение (0) ▾"
+
+[node name="EngineeringDropdown" type="PanelContainer" parent="RootMargin/OverlayRoot"]
+visible = false
+layout_mode = 0
+offset_left = 185.0
+offset_top = 48.0
+offset_right = 425.0
+offset_bottom = 190.0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
+
+[node name="EngVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="EngHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "ИНЖЕНЕРНЫЕ И ПРИКАЗЫ"
+
+[node name="ModeSelectButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
 button_pressed = true
-text = "Выбор"
+alignment = 0
+text = "Выбор и приказы (ЛКМ / ПКМ)"
 
-[node name="ModeMineButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ModeMineButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
-text = "Мина"
+alignment = 0
+text = "Установить мину (радиус 4 м)"
 
-[node name="ModeWireButton" type="Button" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ModeWireButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 focus_mode = 0
 toggle_mode = true
-text = "Проволока"
+alignment = 0
+text = "Установить проволоку (радиус 5 м)"
 
-[node name="VSeparator" type="VSeparator" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ViewDropdown" type="PanelContainer" parent="RootMargin/OverlayRoot"]
+visible = false
+layout_mode = 0
+offset_left = 340.0
+offset_top = 48.0
+offset_right = 580.0
+offset_bottom = 188.0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
+
+[node name="ViewVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/ViewDropdown"]
 layout_mode = 2
+theme_override_constants/separation = 6
 
-[node name="ShowUndetectedCheck" type="CheckBox" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ViewHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "ВИД И ОТЛАДКА"
+
+[node name="ShowUndetectedCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
 layout_mode = 2
 focus_mode = 0
 text = "Показать скрытых врагов"
 
-[node name="Spacer" type="Control" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ShowRadarCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
 layout_mode = 2
-size_flags_horizontal = 3
+focus_mode = 0
+button_pressed = true
+text = "Показывать радар"
 
-[node name="HintLabel" type="Label" parent="RootMargin/MainVBox/TopToolbar/ToolbarHBox"]
+[node name="ShowEventsCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
 layout_mode = 2
-text = "ЛКМ — выбор | ПКМ — цель | Space — пауза"
+focus_mode = 0
+button_pressed = true
+text = "Показывать события"
 
-[node name="ContentHBox" type="HBoxContainer" parent="RootMargin/MainVBox"]
-layout_mode = 2
-size_flags_vertical = 3
+[node name="RightColumn" type="VBoxContainer" parent="RootMargin/OverlayRoot"]
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -316.0
+offset_top = 50.0
+offset_bottom = -64.0
+grow_horizontal = 0
+grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 10
 
-[node name="LeftArea" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-mouse_filter = 2
-
-[node name="ViewportSpacer" type="Control" parent="RootMargin/MainVBox/ContentHBox/LeftArea"]
-layout_mode = 2
-size_flags_horizontal = 3
-size_flags_vertical = 3
-mouse_filter = 2
-
-[node name="MinimapAlignHBox" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="MinimapPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox"]
+[node name="SquadDrawer" type="PanelContainer" parent="RootMargin/OverlayRoot/RightColumn"]
+visible = false
+custom_minimum_size = Vector2(316, 230)
 layout_mode = 2
 mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
 
-[node name="MinimapMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 6
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 6
-theme_override_constants/margin_bottom = 6
-
-[node name="MinimapVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin"]
-layout_mode = 2
-theme_override_constants/separation = 4
-
-[node name="MinimapHeaderHBox" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox"]
-layout_mode = 2
-
-[node name="MinimapTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-text = "Тактическая карта"
-
-[node name="MinimapToggleButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox/MinimapHeaderHBox"]
-layout_mode = 2
-focus_mode = 0
-text = "Развернуть"
-
-[node name="MinimapView" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox/MinimapPanel/MinimapMargin/MinimapVBox" instance=ExtResource("2_minimap")]
-custom_minimum_size = Vector2(260, 260)
-layout_mode = 2
-
-[node name="MinimapRightSpacer" type="Control" parent="RootMargin/MainVBox/ContentHBox/LeftArea/MinimapAlignHBox"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
-
-[node name="SidePanel" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox"]
-custom_minimum_size = Vector2(340, 0)
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 2
-theme_override_constants/separation = 8
-
-[node name="SquadPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
-layout_mode = 2
-size_flags_vertical = 3
-mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
-
-[node name="SquadMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
-
-[node name="SquadVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel/SquadMargin"]
+[node name="SquadVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/RightColumn/SquadDrawer"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="SquadTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel/SquadMargin/SquadVBox"]
+[node name="SquadTitleLabel" type="Label" parent="RootMargin/OverlayRoot/RightColumn/SquadDrawer/SquadVBox"]
 layout_mode = 2
-text = "Отделение и техника"
+theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "ОТДЕЛЕНИЕ И ТЕХНИКА"
 
-[node name="SquadUnitList" type="ItemList" parent="RootMargin/MainVBox/ContentHBox/SidePanel/SquadPanel/SquadMargin/SquadVBox"]
+[node name="SquadUnitList" type="ItemList" parent="RootMargin/OverlayRoot/RightColumn/SquadDrawer/SquadVBox"]
 layout_mode = 2
 size_flags_vertical = 3
+focus_mode = 0
 
-[node name="CardPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
+[node name="CardPanel" type="PanelContainer" parent="RootMargin/OverlayRoot/RightColumn"]
+visible = false
+custom_minimum_size = Vector2(316, 0)
 layout_mode = 2
-size_flags_vertical = 3
 mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
+theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
 
-[node name="CardMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 8
-
-[node name="CardVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin"]
+[node name="CardVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/RightColumn/CardPanel"]
 layout_mode = 2
 theme_override_constants/separation = 8
 
-[node name="CardTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox"]
+[node name="CardHeaderHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox"]
 layout_mode = 2
-text = "Карточка объекта"
 
-[node name="CardDetailsLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox"]
+[node name="CardTitleLabel" type="Label" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardHeaderHBox"]
 layout_mode = 2
-size_flags_vertical = 3
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "КАРТОЧКА ОБЪЕКТА"
+
+[node name="CloseCardButton" type="Button" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardHeaderHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "✕"
+
+[node name="CardDetailsLabel" type="Label" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox"]
+layout_mode = 2
 autowrap_mode = 3
 text = "Объект не выбран."
 
-[node name="CardActionsHBox" type="HBoxContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox"]
+[node name="CardActionsHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="ControlModeButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
+[node name="ControlModeButton" type="Button" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox"]
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 text = "Режим: Ручной"
 
-[node name="ClearDestinationButton" type="Button" parent="RootMargin/MainVBox/ContentHBox/SidePanel/CardPanel/CardMargin/CardVBox/CardActionsHBox"]
+[node name="ClearDestinationButton" type="Button" parent="RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox"]
 layout_mode = 2
 focus_mode = 0
 text = "Сбросить цель"
 
-[node name="EventLogPanel" type="PanelContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel"]
-custom_minimum_size = Vector2(0, 74)
-layout_mode = 2
-mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_panel")
-
-[node name="EventLogMargin" type="MarginContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel"]
-layout_mode = 2
-theme_override_constants/margin_left = 8
-theme_override_constants/margin_top = 6
-theme_override_constants/margin_right = 8
-theme_override_constants/margin_bottom = 6
-
-[node name="EventLogVBox" type="VBoxContainer" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin"]
-layout_mode = 2
+[node name="RadarDock" type="VBoxContainer" parent="RootMargin/OverlayRoot"]
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_top = -292.0
+offset_right = 250.0
+grow_vertical = 0
+mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="EventLogTitleLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox"]
+[node name="RadarHeaderRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/RadarDock"]
 layout_mode = 2
-text = "События"
+mouse_filter = 2
 
-[node name="EventLogLabel" type="Label" parent="RootMargin/MainVBox/ContentHBox/SidePanel/EventLogPanel/EventLogMargin/EventLogVBox"]
+[node name="RadarHeaderPill" type="PanelContainer" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow"]
 layout_mode = 2
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
+
+[node name="RadarHeaderHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="RadarTitleLabel" type="Label" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "РАДАР"
+
+[node name="MinimapToggleButton" type="Button" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox"]
+layout_mode = 2
+focus_mode = 0
+text = "Развернуть"
+
+[node name="MinimapView" parent="RootMargin/OverlayRoot/RadarDock" instance=ExtResource("2_minimap")]
+custom_minimum_size = Vector2(246, 246)
+layout_mode = 2
+
+[node name="EventToast" type="PanelContainer" parent="RootMargin/OverlayRoot"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -380.0
+offset_top = -48.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 0
+theme_override_styles/panel = SubResource("StyleBoxFlat_toast")
+
+[node name="EventLogLabel" type="Label" parent="RootMargin/OverlayRoot/EventToast"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 12
 autowrap_mode = 3
-text = "Симуляция на паузе. Нажмите Старт или Space."
+text = "Симуляция на паузе · Space — старт"

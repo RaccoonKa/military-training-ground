@@ -7,29 +7,36 @@ enum InteractionMode {
 	PLACE_BARBED_WIRE,
 }
 
-const MAP_PADDING_PX: float = 20.0
+const RADAR_MARGIN_PX: float = 12.0
 const GRID_STEP_METERS: float = 10.0
 const CLICK_SELECT_RADIUS_PX: float = 18.0
-const MINE_EFFECT_RADIUS: float = 3.0
-const BARBED_WIRE_EFFECT_RADIUS: float = 4.0
+const MINE_EFFECT_RADIUS: float = 4.0
+const BARBED_WIRE_EFFECT_RADIUS: float = 5.0
+const SWEEP_SPEED_RAD: float = 0.85
 
-const COLOR_OUTER_BG: Color = Color(0.08, 0.10, 0.09, 1.0)
-const COLOR_MAP_BG: Color = Color(0.13, 0.16, 0.14, 1.0)
-const COLOR_GRID: Color = Color(0.24, 0.30, 0.26, 0.65)
-const COLOR_BORDER: Color = Color(0.50, 0.58, 0.52, 0.95)
-const COLOR_AXIS_TEXT: Color = Color(0.68, 0.74, 0.68, 0.85)
-const COLOR_ALLY: Color = Color(0.26, 0.68, 0.88, 1.0)
-const COLOR_ENEMY: Color = Color(0.88, 0.30, 0.30, 1.0)
-const COLOR_ENEMY_HIDDEN: Color = Color(0.88, 0.30, 0.30, 0.42)
-const COLOR_TRENCH: Color = Color(0.60, 0.55, 0.42, 0.95)
-const COLOR_ENGINEERING: Color = Color(0.86, 0.74, 0.34, 1.0)
-const COLOR_ENGINEERING_FILL: Color = Color(0.86, 0.74, 0.34, 0.16)
-const COLOR_SELECTION: Color = Color(1.0, 0.95, 0.40, 1.0)
-const COLOR_DESTINATION: Color = Color(0.45, 0.92, 1.0, 0.90)
-const COLOR_LABEL_DARK: Color = Color(0.05, 0.07, 0.06, 1.0)
-const COLOR_LABEL_LIGHT: Color = Color(0.95, 0.97, 0.95, 1.0)
-const COLOR_INACTIVE: Color = Color(0.46, 0.48, 0.46, 0.80)
-const COLOR_INACTIVE_CROSS: Color = Color(0.84, 0.86, 0.84, 0.92)
+const COLOR_RADAR_BG: Color = Color(0.03, 0.08, 0.06, 0.94)
+const COLOR_RADAR_RIM_OUTER: Color = Color(0.22, 0.56, 0.42, 0.92)
+const COLOR_RADAR_RIM_INNER: Color = Color(0.14, 0.36, 0.27, 0.70)
+const COLOR_RADAR_RING: Color = Color(0.18, 0.48, 0.35, 0.34)
+const COLOR_RADAR_SPOKE: Color = Color(0.18, 0.48, 0.35, 0.22)
+const COLOR_MAP_BORDER: Color = Color(0.26, 0.64, 0.48, 0.42)
+const COLOR_GRID: Color = Color(0.18, 0.44, 0.33, 0.18)
+const COLOR_AXIS_TEXT: Color = Color(0.56, 0.86, 0.72, 0.88)
+const COLOR_SWEEP_LINE: Color = Color(0.28, 0.95, 0.64, 0.65)
+const COLOR_SWEEP_TRAIL: Color = Color(0.22, 0.85, 0.56, 0.14)
+
+const COLOR_ALLY: Color = Color(0.24, 0.74, 0.98, 1.0)
+const COLOR_ENEMY: Color = Color(0.95, 0.30, 0.30, 1.0)
+const COLOR_ENEMY_HIDDEN: Color = Color(0.95, 0.30, 0.30, 0.42)
+const COLOR_TRENCH: Color = Color(0.76, 0.68, 0.46, 0.92)
+const COLOR_ENGINEERING: Color = Color(0.95, 0.78, 0.32, 1.0)
+const COLOR_ENGINEERING_FILL: Color = Color(0.95, 0.78, 0.32, 0.14)
+const COLOR_SELECTION: Color = Color(1.0, 0.96, 0.42, 1.0)
+const COLOR_DESTINATION: Color = Color(0.40, 0.96, 0.88, 0.92)
+const COLOR_LABEL_DARK: Color = Color(0.04, 0.08, 0.06, 1.0)
+const COLOR_LABEL_LIGHT: Color = Color(0.94, 0.98, 0.96, 1.0)
+const COLOR_INACTIVE: Color = Color(0.44, 0.48, 0.46, 0.78)
+const COLOR_INACTIVE_CROSS: Color = Color(0.84, 0.88, 0.86, 0.90)
 
 var interaction_mode: InteractionMode = InteractionMode.SELECT
 var show_undetected: bool = false
@@ -37,11 +44,19 @@ var show_undetected: bool = false
 var _battle_state: BattleState = null
 var _placed_mine_index: int = 1
 var _placed_wire_index: int = 1
+var _sweep_angle: float = -PI * 0.5
 
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
-	clip_contents = true
+	clip_contents = false
+
+
+func _process(delta: float) -> void:
+	if not visible:
+		return
+	_sweep_angle = fposmod(_sweep_angle + SWEEP_SPEED_RAD * delta, TAU)
+	queue_redraw()
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -70,13 +85,23 @@ func set_show_undetected(enabled: bool) -> void:
 	queue_redraw()
 
 
+func get_radar_center() -> Vector2:
+	return size * 0.5
+
+
+func get_radar_radius() -> float:
+	return maxf(minf(size.x, size.y) * 0.5 - RADAR_MARGIN_PX, 10.0)
+
+
 func get_map_rect() -> Rect2:
 	var map_size: Vector2 = _get_map_size_xz()
-	var available_w: float = maxf(size.x - MAP_PADDING_PX * 2.0, 1.0)
-	var available_h: float = maxf(size.y - MAP_PADDING_PX * 2.0, 1.0)
-	var scale_factor: float = minf(available_w / map_size.x, available_h / map_size.y)
-	var rect_size: Vector2 = Vector2(map_size.x * scale_factor, map_size.y * scale_factor)
-	var rect_pos: Vector2 = (size - rect_size) * 0.5
+	var radius: float = get_radar_radius()
+	# Inscribe map rectangle cleanly inside the circular radar glass
+	var inner_radius: float = radius * 0.92
+	var diag: float = map_size.length()
+	var scale_factor: float = (inner_radius * 2.0) / maxf(diag, 1.0)
+	var rect_size: Vector2 = map_size * scale_factor
+	var rect_pos: Vector2 = get_radar_center() - rect_size * 0.5
 	return Rect2(rect_pos, rect_size)
 
 
@@ -111,6 +136,9 @@ func _gui_input(event: InputEvent) -> void:
 	if not mouse_event.pressed:
 		return
 
+	if mouse_event.position.distance_to(get_radar_center()) > get_radar_radius() + 4.0:
+		return
+
 	if mouse_event.button_index == MOUSE_BUTTON_LEFT:
 		_handle_left_click(mouse_event.position)
 	elif mouse_event.button_index == MOUSE_BUTTON_RIGHT:
@@ -118,70 +146,122 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	draw_rect(Rect2(Vector2.ZERO, size), COLOR_OUTER_BG, true)
-
+	var center: Vector2 = get_radar_center()
+	var radius: float = get_radar_radius()
 	var map_rect: Rect2 = get_map_rect()
 	var map_size: Vector2 = _get_map_size_xz()
-	draw_rect(map_rect, COLOR_MAP_BG, true)
+
+	# Circular radar dish background & concentric tactical rings
+	draw_circle(center, radius + 3.0, Color(0.02, 0.05, 0.04, 0.85))
+	draw_circle(center, radius, COLOR_RADAR_BG)
+	_draw_radar_sweep(center, radius)
+	_draw_radar_rings_and_spokes(center, radius)
 	_draw_grid(map_rect, map_size)
-	draw_rect(map_rect, COLOR_BORDER, false, 2.0)
+	draw_rect(map_rect, COLOR_MAP_BORDER, false, 1.2)
 
-	if _battle_state == null:
+	if _battle_state != null:
+		var pixels_per_meter: float = map_rect.size.x / map_size.x
+		var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
+
+		# Pass 1: Trenches
+		for entity: TacticalEntityData in entities:
+			if entity.entity_type == TacticalTypes.EntityType.TRENCH and _is_entity_visible(entity):
+				_draw_trench(entity, pixels_per_meter)
+
+		# Pass 2: Obstacles
+		for entity: TacticalEntityData in entities:
+			if not _is_entity_visible(entity):
+				continue
+			if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE:
+				_draw_barbed_wire(entity, pixels_per_meter)
+			elif entity.entity_type == TacticalTypes.EntityType.MINE:
+				_draw_mine(entity, pixels_per_meter)
+
+		# Pass 3: Destinations
+		for entity: TacticalEntityData in entities:
+			if entity.has_destination and _is_entity_visible(entity):
+				_draw_destination(entity)
+
+		# Pass 4: Vehicles and soldiers
+		for entity: TacticalEntityData in entities:
+			if not _is_entity_visible(entity):
+				continue
+			if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+				_draw_vehicle(entity)
+			elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+				_draw_soldier(entity)
+
+		# Pass 5: Selection reticle
+		var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
+		if selected != null and _is_entity_visible(selected):
+			_draw_selection_frame(selected)
+
+	# Outer radar bezel & compass directions
+	draw_arc(center, radius, 0.0, TAU, 64, COLOR_RADAR_RIM_OUTER, 2.2, true)
+	draw_arc(center, radius - 3.0, 0.0, TAU, 64, COLOR_RADAR_RIM_INNER, 1.0, true)
+	_draw_compass_labels(center, radius)
+
+
+func _draw_radar_sweep(center: Vector2, radius: float) -> void:
+	var trail_slices: int = 8
+	var total_arc: float = 0.55
+	var slice_angle: float = total_arc / float(trail_slices)
+	for i: int in range(trail_slices):
+		var a0: float = _sweep_angle - float(i + 1) * slice_angle
+		var a1: float = _sweep_angle - float(i) * slice_angle
+		var alpha_factor: float = 1.0 - float(i) / float(trail_slices)
+		var col: Color = Color(COLOR_SWEEP_TRAIL.r, COLOR_SWEEP_TRAIL.g, COLOR_SWEEP_TRAIL.b, COLOR_SWEEP_TRAIL.a * alpha_factor)
+		var pts: PackedVector2Array = PackedVector2Array([
+			center,
+			center + Vector2(cos(a0), sin(a0)) * radius,
+			center + Vector2(cos(a1), sin(a1)) * radius,
+		])
+		draw_colored_polygon(pts, col)
+
+	var tip: Vector2 = center + Vector2(cos(_sweep_angle), sin(_sweep_angle)) * radius
+	draw_line(center, tip, COLOR_SWEEP_LINE, 1.5, true)
+
+
+func _draw_radar_rings_and_spokes(center: Vector2, radius: float) -> void:
+	for frac: float in [0.25, 0.50, 0.75]:
+		draw_arc(center, radius * frac, 0.0, TAU, 48, COLOR_RADAR_RING, 1.0, true)
+
+	for i: int in range(8):
+		var angle: float = float(i) * (TAU / 8.0)
+		var dir: Vector2 = Vector2(cos(angle), sin(angle))
+		draw_line(center + dir * 6.0, center + dir * radius, COLOR_RADAR_SPOKE, 1.0, true)
+
+	# Small degree ticks around bezel
+	for i: int in range(36):
+		var angle: float = float(i) * (TAU / 36.0)
+		var dir: Vector2 = Vector2(cos(angle), sin(angle))
+		var tick_len: float = 6.0 if (i % 3 == 0) else 3.0
+		draw_line(center + dir * (radius - tick_len), center + dir * radius, COLOR_RADAR_RIM_OUTER, 1.0, true)
+
+
+func _draw_compass_labels(center: Vector2, radius: float) -> void:
+	var font: Font = ThemeDB.fallback_font
+	if font == null:
 		return
-
-	var pixels_per_meter: float = map_rect.size.x / map_size.x
-	var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
-
-	# Pass 1: Trenches
-	for entity: TacticalEntityData in entities:
-		if entity.entity_type == TacticalTypes.EntityType.TRENCH and _is_entity_visible(entity):
-			_draw_trench(entity, pixels_per_meter)
-
-	# Pass 2: Obstacles (barbed wire & mines)
-	for entity: TacticalEntityData in entities:
-		if not _is_entity_visible(entity):
-			continue
-		if entity.entity_type == TacticalTypes.EntityType.BARBED_WIRE:
-			_draw_barbed_wire(entity, pixels_per_meter)
-		elif entity.entity_type == TacticalTypes.EntityType.MINE:
-			_draw_mine(entity, pixels_per_meter)
-
-	# Pass 3: Destinations
-	for entity: TacticalEntityData in entities:
-		if entity.has_destination and _is_entity_visible(entity):
-			_draw_destination(entity)
-
-	# Pass 4: Vehicles and soldiers
-	for entity: TacticalEntityData in entities:
-		if not _is_entity_visible(entity):
-			continue
-		if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
-			_draw_vehicle(entity)
-		elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
-			_draw_soldier(entity)
-
-	# Pass 5: Selection highlight
-	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
-	if selected != null and _is_entity_visible(selected):
-		_draw_selection_frame(selected)
+	var offset: float = radius - 11.0
+	_draw_centered_text(center + Vector2(0.0, -offset), "С", 10, COLOR_AXIS_TEXT)
+	_draw_centered_text(center + Vector2(0.0, offset), "Ю", 10, COLOR_AXIS_TEXT)
+	_draw_centered_text(center + Vector2(-offset, 0.0), "З", 10, COLOR_AXIS_TEXT)
+	_draw_centered_text(center + Vector2(offset, 0.0), "В", 10, COLOR_AXIS_TEXT)
 
 
 func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
-	var font: Font = ThemeDB.fallback_font
-	var font_size: int = 10
 	var step: float = GRID_STEP_METERS
 	if maxf(map_size.x, map_size.y) >= 240.0:
-		step = 40.0
+		step = 50.0
 	elif maxf(map_size.x, map_size.y) >= 150.0:
-		step = 20.0
+		step = 30.0
 
 	var x: float = step
 	while x < map_size.x:
 		var top: Vector2 = world_xz_to_local(Vector2(x, 0.0))
 		var bottom: Vector2 = world_xz_to_local(Vector2(x, map_size.y))
 		draw_line(top, bottom, COLOR_GRID, 1.0)
-		if font != null and top.x + 22.0 < map_rect.end.x:
-			draw_string(font, top + Vector2(2.0, 11.0), "%d" % int(x), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
 		x += step
 
 	var z: float = step
@@ -189,12 +269,7 @@ func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 		var left: Vector2 = world_xz_to_local(Vector2(0.0, z))
 		var right: Vector2 = world_xz_to_local(Vector2(map_size.x, z))
 		draw_line(left, right, COLOR_GRID, 1.0)
-		if font != null:
-			draw_string(font, left + Vector2(3.0, -3.0), "%d" % int(z), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
 		z += step
-
-	if font != null:
-		draw_string(font, map_rect.position + Vector2(4.0, 12.0), "0 м", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, COLOR_AXIS_TEXT)
 
 
 func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -204,18 +279,10 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	for i: int in range(local_centerline.size()):
 		screen_pts[i] = world_xz_to_local(entity.position_xz + local_centerline[i])
 
-	var outer_width: float = maxf(3.2 * pixels_per_meter, 6.0)
-	var inner_width: float = maxf(1.8 * pixels_per_meter, 3.0)
+	var outer_width: float = maxf(3.0 * pixels_per_meter, 5.0)
+	var inner_width: float = maxf(1.6 * pixels_per_meter, 2.5)
 	draw_polyline(screen_pts, COLOR_TRENCH, outer_width, true)
-	draw_polyline(screen_pts, Color(0.18, 0.16, 0.12, 0.92), inner_width, true)
-
-	# Forward tactical ticks along firing bays (segments where local Z < 0)
-	for i: int in range(local_centerline.size() - 1):
-		var a_local: Vector2 = local_centerline[i]
-		var b_local: Vector2 = local_centerline[i + 1]
-		if a_local.y < 0.0 and b_local.y < 0.0 and absf(a_local.y - b_local.y) < 0.1:
-			var mid_screen: Vector2 = screen_pts[i].lerp(screen_pts[i + 1], 0.5)
-			draw_line(mid_screen + Vector2(0.0, -outer_width * 0.5), mid_screen + Vector2(0.0, -outer_width * 0.5 - 4.0), COLOR_TRENCH, 1.5)
+	draw_polyline(screen_pts, Color(0.08, 0.12, 0.09, 0.92), inner_width, true)
 
 
 func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -223,101 +290,104 @@ func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> v
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
-		draw_arc(center, radius_px, 0.0, TAU, 32, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.55), 1.0)
+		draw_arc(center, radius_px, 0.0, TAU, 28, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.50), 1.0)
 
-	var half_w: float = maxf(entity.effect_radius * pixels_per_meter * 0.85, 14.0)
-	var cross_r: float = 4.0
-	var count: int = 3
-	for i: int in range(count):
-		var t: float = float(i) / float(count - 1) if count > 1 else 0.5
+	var half_w: float = maxf(entity.effect_radius * pixels_per_meter * 0.85, 10.0)
+	var cross_r: float = 3.2
+	for i: int in range(3):
+		var t: float = float(i) / 2.0
 		var cx: float = center.x - half_w + t * half_w * 2.0
 		var pt: Vector2 = Vector2(cx, center.y)
-		draw_line(pt + Vector2(-cross_r, -cross_r), pt + Vector2(cross_r, cross_r), COLOR_ENGINEERING, 1.8)
-		draw_line(pt + Vector2(-cross_r, cross_r), pt + Vector2(cross_r, -cross_r), COLOR_ENGINEERING, 1.8)
-	draw_line(Vector2(center.x - half_w, center.y), Vector2(center.x + half_w, center.y), COLOR_ENGINEERING, 1.2)
+		draw_line(pt + Vector2(-cross_r, -cross_r), pt + Vector2(cross_r, cross_r), COLOR_ENGINEERING, 1.5)
+		draw_line(pt + Vector2(-cross_r, cross_r), pt + Vector2(cross_r, -cross_r), COLOR_ENGINEERING, 1.5)
+	draw_line(Vector2(center.x - half_w, center.y), Vector2(center.x + half_w, center.y), COLOR_ENGINEERING, 1.0)
 
 
 func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	if not entity.is_active:
-		draw_circle(center, 4.0, COLOR_INACTIVE)
-		_draw_inactive_cross(center, 6.0)
+		draw_circle(center, 3.5, COLOR_INACTIVE)
+		_draw_inactive_cross(center, 5.0)
 		return
 
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
-		_draw_dashed_circle(center, radius_px, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.70), 1.2, 16)
+		_draw_dashed_circle(center, radius_px, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.65), 1.0, 14)
 
-	draw_circle(center, 4.5, COLOR_ENGINEERING)
-	draw_line(center + Vector2(-3.0, -3.0), center + Vector2(3.0, 3.0), COLOR_LABEL_DARK, 1.5)
-	draw_line(center + Vector2(-3.0, 3.0), center + Vector2(3.0, -3.0), COLOR_LABEL_DARK, 1.5)
+	draw_circle(center, 4.0, COLOR_ENGINEERING)
+	draw_line(center + Vector2(-2.5, -2.5), center + Vector2(2.5, 2.5), COLOR_LABEL_DARK, 1.4)
+	draw_line(center + Vector2(-2.5, 2.5), center + Vector2(2.5, -2.5), COLOR_LABEL_DARK, 1.4)
 
 
 func _draw_destination(entity: TacticalEntityData) -> void:
 	var start_pt: Vector2 = world_xz_to_local(entity.position_xz)
 	var end_pt: Vector2 = world_xz_to_local(entity.destination_xz)
-	draw_line(start_pt, end_pt, COLOR_DESTINATION, 1.8)
-	draw_line(end_pt + Vector2(-5.0, -5.0), end_pt + Vector2(5.0, 5.0), COLOR_DESTINATION, 2.0)
-	draw_line(end_pt + Vector2(-5.0, 5.0), end_pt + Vector2(5.0, -5.0), COLOR_DESTINATION, 2.0)
+	draw_line(start_pt, end_pt, COLOR_DESTINATION, 1.5, true)
+	draw_arc(end_pt, 4.0, 0.0, TAU, 14, COLOR_DESTINATION, 1.4, true)
+	draw_line(end_pt + Vector2(-5.5, 0.0), end_pt + Vector2(5.5, 0.0), COLOR_DESTINATION, 1.2)
+	draw_line(end_pt + Vector2(0.0, -5.5), end_pt + Vector2(0.0, 5.5), COLOR_DESTINATION, 1.2)
 
 
 func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var half_size: Vector2 = Vector2(18.0, 11.0)
+	var half_size: Vector2 = Vector2(15.0, 9.5)
 	var rect: Rect2 = Rect2(center - half_size, half_size * 2.0)
 
-	draw_rect(rect, Color(color.r, color.g, color.b, 0.30), true)
-	draw_rect(rect, color, false, 2.0)
+	draw_rect(rect, Color(color.r, color.g, color.b, 0.28), true)
+	draw_rect(rect, color, false, 1.8)
 
 	var label_text: String = "БТР" if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR else "БМП"
-	_draw_centered_text(center, label_text, 11, COLOR_LABEL_LIGHT)
+	_draw_centered_text(center, label_text, 10, COLOR_LABEL_LIGHT)
 
 	if not entity.is_active:
-		_draw_inactive_cross(center, 11.0)
+		_draw_inactive_cross(center, 10.0)
 
 
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var radius: float = 9.5
+	var radius: float = 8.0
 
 	draw_circle(center, radius, color)
-	draw_arc(center, radius, 0.0, TAU, 24, COLOR_LABEL_LIGHT, 1.2)
+	draw_arc(center, radius, 0.0, TAU, 20, COLOR_LABEL_LIGHT, 1.1, true)
 
 	var role_code: String = _get_role_short_code(entity.soldier_role)
-	_draw_centered_text(center, role_code, 10, COLOR_LABEL_DARK)
+	_draw_centered_text(center, role_code, 9, COLOR_LABEL_DARK)
 
 	if not entity.is_active:
-		_draw_inactive_cross(center, 8.0)
+		_draw_inactive_cross(center, 7.0)
 
 
 func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
-	draw_line(
-		center + Vector2(-half_extent, -half_extent),
-		center + Vector2(half_extent, half_extent),
-		COLOR_INACTIVE_CROSS,
-		2.0
-	)
-	draw_line(
-		center + Vector2(-half_extent, half_extent),
-		center + Vector2(half_extent, -half_extent),
-		COLOR_INACTIVE_CROSS,
-		2.0
-	)
+	draw_line(center + Vector2(-half_extent, -half_extent), center + Vector2(half_extent, half_extent), COLOR_INACTIVE_CROSS, 1.8)
+	draw_line(center + Vector2(-half_extent, half_extent), center + Vector2(half_extent, -half_extent), COLOR_INACTIVE_CROSS, 1.8)
 
 
 func _draw_selection_frame(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
-	var half_extent: Vector2 = Vector2(14.0, 14.0)
+	var half_extent: Vector2 = Vector2(12.0, 12.0)
 	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
-		half_extent = Vector2(23.0, 16.0)
+		half_extent = Vector2(19.0, 14.0)
 	elif entity.entity_type == TacticalTypes.EntityType.TRENCH:
-		half_extent = Vector2(56.0, 14.0)
+		half_extent = Vector2(44.0, 12.0)
 
-	var rect: Rect2 = Rect2(center - half_extent, half_extent * 2.0)
-	draw_rect(rect, COLOR_SELECTION, false, 2.2)
+	# Modern tactical corner reticle brackets
+	var corner: float = 5.5
+	var tl: Vector2 = center - half_extent
+	var tr: Vector2 = Vector2(center.x + half_extent.x, center.y - half_extent.y)
+	var bl: Vector2 = Vector2(center.x - half_extent.x, center.y + half_extent.y)
+	var br: Vector2 = center + half_extent
+
+	draw_line(tl, tl + Vector2(corner, 0.0), COLOR_SELECTION, 2.0)
+	draw_line(tl, tl + Vector2(0.0, corner), COLOR_SELECTION, 2.0)
+	draw_line(tr, tr + Vector2(-corner, 0.0), COLOR_SELECTION, 2.0)
+	draw_line(tr, tr + Vector2(0.0, corner), COLOR_SELECTION, 2.0)
+	draw_line(bl, bl + Vector2(corner, 0.0), COLOR_SELECTION, 2.0)
+	draw_line(bl, bl + Vector2(0.0, -corner), COLOR_SELECTION, 2.0)
+	draw_line(br, br + Vector2(-corner, 0.0), COLOR_SELECTION, 2.0)
+	draw_line(br, br + Vector2(0.0, -corner), COLOR_SELECTION, 2.0)
 
 
 func _draw_dashed_circle(center: Vector2, radius: float, color: Color, width: float, segments: int) -> void:
@@ -456,7 +526,7 @@ func _get_role_short_code(role: TacticalTypes.SoldierRole) -> String:
 func _get_map_size_xz() -> Vector2:
 	if _battle_state != null and _battle_state.map_size_xz.x > 0.0 and _battle_state.map_size_xz.y > 0.0:
 		return _battle_state.map_size_xz
-	return Vector2(100.0, 100.0)
+	return Vector2(260.0, 260.0)
 
 
 func _disconnect_battle_state(state: BattleState) -> void:
