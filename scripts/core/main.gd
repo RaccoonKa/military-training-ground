@@ -20,6 +20,7 @@ func _ready() -> void:
 	world_3d.placement_feedback.connect(tactical_hud.show_status_message)
 	tactical_hud.bind_battle_state(battle_state)
 	tactical_hud.bind_simulation(simulation)
+	tactical_hud.bind_camera(world_3d.rts_camera)
 	tactical_hud.interaction_mode_changed.connect(world_3d.set_interaction_mode)
 	tactical_hud.placement_tool_changed.connect(world_3d.set_placement_tool)
 	tactical_hud.show_undetected_changed.connect(world_3d.set_show_undetected)

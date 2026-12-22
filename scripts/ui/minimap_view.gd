@@ -24,6 +24,8 @@ const COLOR_RADAR_SPOKE: Color = Color(0.18, 0.48, 0.35, 0.22)
 const COLOR_MAP_BORDER: Color = Color(0.26, 0.64, 0.48, 0.42)
 const COLOR_GRID: Color = Color(0.18, 0.44, 0.33, 0.18)
 const COLOR_AXIS_TEXT: Color = Color(0.56, 0.86, 0.72, 0.88)
+const COLOR_COMPASS_NORTH: Color = Color(0.96, 0.42, 0.36, 0.96)
+const COLOR_HEADING_MARKER: Color = Color(0.96, 0.92, 0.46, 0.96)
 const COLOR_SWEEP_LINE: Color = Color(0.28, 0.95, 0.64, 0.65)
 const COLOR_SWEEP_TRAIL: Color = Color(0.22, 0.85, 0.56, 0.14)
 
@@ -55,6 +57,8 @@ var show_ai_paths: bool = false
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
+var _camera: RtsCamera = null
+var _camera_yaw: float = 0.0
 var _sweep_angle: float = -PI * 0.5
 var _active_tracers: Array[Dictionary] = []
 
@@ -66,10 +70,30 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_update_active_tracers(delta)
+	if _camera != null and is_instance_valid(_camera):
+		_camera_yaw = _camera.get_yaw()
 	if not visible:
 		return
 	_sweep_angle = fposmod(_sweep_angle + SWEEP_SPEED_RAD * delta, TAU)
 	queue_redraw()
+
+
+func bind_camera(camera: RtsCamera) -> void:
+	_camera = camera
+	if _camera != null and is_instance_valid(_camera):
+		_camera_yaw = _camera.get_yaw()
+	else:
+		_camera_yaw = 0.0
+	queue_redraw()
+
+
+func set_camera_yaw(yaw_rad: float) -> void:
+	_camera_yaw = yaw_rad
+	queue_redraw()
+
+
+func get_camera_yaw() -> float:
+	return _camera_yaw
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -172,12 +196,13 @@ func get_map_rect() -> Rect2:
 func world_xz_to_local(pos_xz: Vector2) -> Vector2:
 	var map_rect: Rect2 = get_map_rect()
 	var map_size: Vector2 = _get_map_size_xz()
-	var nx: float = pos_xz.x / map_size.x
-	var nz: float = pos_xz.y / map_size.y
-	return Vector2(
-		map_rect.position.x + nx * map_rect.size.x,
-		map_rect.position.y + nz * map_rect.size.y
-	)
+	var map_center: Vector2 = map_rect.get_center()
+	var nx: float = pos_xz.x / map_size.x - 0.5
+	var nz: float = pos_xz.y / map_size.y - 0.5
+	var offset: Vector2 = Vector2(nx * map_rect.size.x, nz * map_rect.size.y)
+	if not is_zero_approx(_camera_yaw):
+		offset = offset.rotated(_camera_yaw)
+	return map_center + offset
 
 
 func local_to_world_xz(local_pos: Vector2) -> Vector2:
@@ -185,8 +210,12 @@ func local_to_world_xz(local_pos: Vector2) -> Vector2:
 	var map_size: Vector2 = _get_map_size_xz()
 	if map_rect.size.x <= 0.0 or map_rect.size.y <= 0.0:
 		return Vector2.ZERO
-	var nx: float = (local_pos.x - map_rect.position.x) / map_rect.size.x
-	var nz: float = (local_pos.y - map_rect.position.y) / map_rect.size.y
+	var map_center: Vector2 = map_rect.get_center()
+	var offset: Vector2 = local_pos - map_center
+	if not is_zero_approx(_camera_yaw):
+		offset = offset.rotated(-_camera_yaw)
+	var nx: float = offset.x / map_rect.size.x + 0.5
+	var nz: float = offset.y / map_rect.size.y + 0.5
 	return Vector2(nx * map_size.x, nz * map_size.y)
 
 
@@ -296,13 +325,13 @@ func _draw_radar_rings_and_spokes(center: Vector2, radius: float) -> void:
 		draw_arc(center, radius * frac, 0.0, TAU, 48, COLOR_RADAR_RING, 1.0, true)
 
 	for i: int in range(8):
-		var angle: float = float(i) * (TAU / 8.0)
+		var angle: float = float(i) * (TAU / 8.0) + _camera_yaw
 		var dir: Vector2 = Vector2(cos(angle), sin(angle))
 		draw_line(center + dir * 6.0, center + dir * radius, COLOR_RADAR_SPOKE, 1.0, true)
 
-	# Small degree ticks around bezel
+	# Small degree ticks around bezel rotating with compass heading
 	for i: int in range(36):
-		var angle: float = float(i) * (TAU / 36.0)
+		var angle: float = float(i) * (TAU / 36.0) + _camera_yaw
 		var dir: Vector2 = Vector2(cos(angle), sin(angle))
 		var tick_len: float = 6.0 if (i % 3 == 0) else 3.0
 		draw_line(center + dir * (radius - tick_len), center + dir * radius, COLOR_RADAR_RIM_OUTER, 1.0, true)
@@ -312,11 +341,33 @@ func _draw_compass_labels(center: Vector2, radius: float) -> void:
 	var font: Font = ThemeDB.fallback_font
 	if font == null:
 		return
-	var offset: float = radius - 11.0
-	_draw_centered_text(center + Vector2(0.0, -offset), "С", 10, COLOR_AXIS_TEXT)
-	_draw_centered_text(center + Vector2(0.0, offset), "Ю", 10, COLOR_AXIS_TEXT)
-	_draw_centered_text(center + Vector2(-offset, 0.0), "З", 10, COLOR_AXIS_TEXT)
-	_draw_centered_text(center + Vector2(offset, 0.0), "В", 10, COLOR_AXIS_TEXT)
+	var offset: float = radius - 12.0
+	var north_dir: Vector2 = Vector2(0.0, -1.0).rotated(_camera_yaw)
+	var south_dir: Vector2 = Vector2(0.0, 1.0).rotated(_camera_yaw)
+	var west_dir: Vector2 = Vector2(-1.0, 0.0).rotated(_camera_yaw)
+	var east_dir: Vector2 = Vector2(1.0, 0.0).rotated(_camera_yaw)
+
+	_draw_centered_text(center + north_dir * offset, "С", 10, COLOR_COMPASS_NORTH)
+	_draw_centered_text(center + south_dir * offset, "Ю", 10, COLOR_AXIS_TEXT)
+	_draw_centered_text(center + west_dir * offset, "З", 10, COLOR_AXIS_TEXT)
+	_draw_centered_text(center + east_dir * offset, "В", 10, COLOR_AXIS_TEXT)
+
+	# Fixed top lubber triangle showing camera forward heading (12 o'clock)
+	var apex: Vector2 = center + Vector2(0.0, -radius + 2.0)
+	var lubber: PackedVector2Array = PackedVector2Array([
+		apex,
+		apex + Vector2(-4.2, -5.5),
+		apex + Vector2(4.2, -5.5),
+	])
+	draw_colored_polygon(lubber, COLOR_HEADING_MARKER)
+
+
+func _get_world_north_screen_dir() -> Vector2:
+	return Vector2(0.0, -1.0).rotated(_camera_yaw)
+
+
+func _get_world_east_screen_dir() -> Vector2:
+	return Vector2(1.0, 0.0).rotated(_camera_yaw)
 
 
 func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
@@ -354,6 +405,7 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 
 	var notch_len: float = maxf(4.2, pixels_per_meter * 2.2)
 	var notch_step_px: float = maxf(8.5, pixels_per_meter * 6.0)
+	var north_dir: Vector2 = _get_world_north_screen_dir()
 	for i: int in range(screen_pts.size() - 1):
 		var a: Vector2 = screen_pts[i]
 		var b: Vector2 = screen_pts[i + 1]
@@ -362,9 +414,9 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 		if seg_len < 3.0:
 			continue
 		var dir: Vector2 = seg_vec / seg_len
-		# Pick perpendicular normal pointing toward the enemy (-Y on screen = -Z in world)
+		# Pick perpendicular normal pointing toward world North (-Z / enemy direction)
 		var normal: Vector2 = Vector2(-dir.y, dir.x)
-		if normal.y > 0.0:
+		if normal.dot(north_dir) < 0.0:
 			normal = -normal
 		var count: int = maxi(1, int(floor(seg_len / notch_step_px)))
 		for k: int in range(count):
@@ -384,17 +436,25 @@ func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> v
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
 		draw_arc(center, radius_px, 0.0, TAU, 28, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.42), 1.0)
 
-	# Russian Armed Forces barbed wire symbol: horizontal line of staggered X crosses
+	# Russian Armed Forces barbed wire symbol: line of X crosses aligned along world East-West axis
+	var east_dir: Vector2 = _get_world_east_screen_dir()
+	var north_dir: Vector2 = _get_world_north_screen_dir()
 	var half_w: float = maxf(entity.effect_radius * pixels_per_meter * 0.95, 11.0)
 	var cross_r: float = 3.4
-	draw_line(Vector2(center.x - half_w - 2.0, center.y), Vector2(center.x + half_w + 2.0, center.y), Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.65), 1.0)
+	draw_line(
+		center - east_dir * (half_w + 2.0),
+		center + east_dir * (half_w + 2.0),
+		Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.65),
+		1.0
+	)
 	var crosses: int = 4
+	var diag_a: Vector2 = (east_dir + north_dir) * cross_r
+	var diag_b: Vector2 = (east_dir - north_dir) * cross_r
 	for i: int in range(crosses):
 		var t: float = float(i) / float(crosses - 1)
-		var cx: float = lerpf(center.x - half_w, center.x + half_w, t)
-		var pt: Vector2 = Vector2(cx, center.y)
-		draw_line(pt + Vector2(-cross_r, -cross_r), pt + Vector2(cross_r, cross_r), COLOR_ENGINEERING, 1.6, true)
-		draw_line(pt + Vector2(-cross_r, cross_r), pt + Vector2(cross_r, -cross_r), COLOR_ENGINEERING, 1.6, true)
+		var pt: Vector2 = center + east_dir * lerpf(-half_w, half_w, t)
+		draw_line(pt - diag_a, pt + diag_a, COLOR_ENGINEERING, 1.6, true)
+		draw_line(pt - diag_b, pt + diag_b, COLOR_ENGINEERING, 1.6, true)
 
 
 func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -435,64 +495,65 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
 	var fill_col: Color = Color(color.r, color.g, color.b, 0.22)
-	# Facing direction on radar: ALLY faces up (-Y / north), ENEMY faces down (+Y / south)
-	var fwd: float = -1.0 if entity.faction == TacticalTypes.Faction.ALLY else 1.0
-	var bar_offset_y: float = 13.0
+	# Facing direction on rotated radar: ALLY faces world North (-Z), ENEMY faces world South (+Z)
+	var fwd_dir: Vector2 = _get_world_north_screen_dir() if entity.faction == TacticalTypes.Faction.ALLY else -_get_world_north_screen_dir()
+	var right_dir: Vector2 = Vector2(-fwd_dir.y, fwd_dir.x)
+	var bar_offset_y: float = 15.0
 
 	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK:
 		# Russian Armed Forces Tank symbol: tracked oval (stadium), central turret dot & long cannon barrel forward with caliber cross-tick
 		var hw: float = 11.5
 		var hh: float = 6.2
-		_draw_stadium_outline(center, hw, hh, fill_col, color, 2.0)
+		_draw_stadium_outline(center, hw, hh, fill_col, color, 2.0, right_dir, fwd_dir)
 		draw_circle(center, 3.2, color)
-		var barrel_end: Vector2 = center + Vector2(0.0, fwd * 14.0)
+		var barrel_end: Vector2 = center + fwd_dir * 14.0
 		draw_line(center, barrel_end, color, 2.2, true)
-		var tick_y: float = center.y + fwd * 10.5
-		draw_line(Vector2(center.x - 3.2, tick_y), Vector2(center.x + 3.2, tick_y), color, 1.6, true)
-		_draw_centered_text(center + Vector2(0.0, -fwd * 10.5), "Т", 8, COLOR_LABEL_LIGHT)
-		bar_offset_y = 16.0
+		var tick_center: Vector2 = center + fwd_dir * 10.5
+		draw_line(tick_center - right_dir * 3.2, tick_center + right_dir * 3.2, color, 1.6, true)
+		_draw_centered_text(center - fwd_dir * 10.5, "Т", 8, COLOR_LABEL_LIGHT)
+		bar_offset_y = 17.0
 	elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
 		# Russian Armed Forces BMP symbol: pointed hull pentagon (nose toward enemy) + tracked base + autocannon barrel
 		var pts: PackedVector2Array = PackedVector2Array([
-			center + Vector2(-8.5, -fwd * 6.5),
-			center + Vector2(8.5, -fwd * 6.5),
-			center + Vector2(8.5, fwd * 3.0),
-			center + Vector2(0.0, fwd * 8.5),
-			center + Vector2(-8.5, fwd * 3.0),
+			center - right_dir * 8.5 - fwd_dir * 6.5,
+			center + right_dir * 8.5 - fwd_dir * 6.5,
+			center + right_dir * 8.5 + fwd_dir * 3.0,
+			center + fwd_dir * 8.5,
+			center - right_dir * 8.5 + fwd_dir * 3.0,
 		])
 		draw_colored_polygon(pts, fill_col)
 		var closed: PackedVector2Array = pts.duplicate()
 		closed.append(pts[0])
 		draw_polyline(closed, color, 1.8, true)
 		# Track oval line along base
-		var track_y: float = center.y - fwd * 8.2
-		draw_line(Vector2(center.x - 7.5, track_y), Vector2(center.x + 7.5, track_y), color, 1.6, true)
+		var track_center: Vector2 = center - fwd_dir * 8.2
+		draw_line(track_center - right_dir * 7.5, track_center + right_dir * 7.5, color, 1.6, true)
 		# 30mm autocannon forward line
-		draw_line(center + Vector2(0.0, fwd * 1.0), center + Vector2(0.0, fwd * 13.0), color, 1.6, true)
-		_draw_centered_text(center + Vector2(0.0, -fwd * 1.5), "БМП", 7, COLOR_LABEL_LIGHT)
-		bar_offset_y = 14.5
+		draw_line(center + fwd_dir * 1.0, center + fwd_dir * 13.0, color, 1.6, true)
+		_draw_centered_text(center - fwd_dir * 1.5, "БМП", 7, COLOR_LABEL_LIGHT)
+		bar_offset_y = 15.5
 	else:
 		# Russian Armed Forces BTR symbol: wheeled armored carrier rectangle with sloped front & 3 wheels underneath
 		var pts: PackedVector2Array = PackedVector2Array([
-			center + Vector2(-8.5, -fwd * 5.8),
-			center + Vector2(8.5, -fwd * 5.8),
-			center + Vector2(8.5, fwd * 2.8),
-			center + Vector2(4.2, fwd * 6.8),
-			center + Vector2(-4.2, fwd * 6.8),
-			center + Vector2(-8.5, fwd * 2.8),
+			center - right_dir * 8.5 - fwd_dir * 5.8,
+			center + right_dir * 8.5 - fwd_dir * 5.8,
+			center + right_dir * 8.5 + fwd_dir * 2.8,
+			center + right_dir * 4.2 + fwd_dir * 6.8,
+			center - right_dir * 4.2 + fwd_dir * 6.8,
+			center - right_dir * 8.5 + fwd_dir * 2.8,
 		])
 		draw_colored_polygon(pts, fill_col)
 		var closed: PackedVector2Array = pts.duplicate()
 		closed.append(pts[0])
 		draw_polyline(closed, color, 1.8, true)
 		# 3 small wheel circles along rear/bottom edge
-		var wheel_y: float = center.y - fwd * 8.0
+		var wheel_base: Vector2 = center - fwd_dir * 8.0
 		for wx: float in [-5.5, 0.0, 5.5]:
-			draw_arc(Vector2(center.x + wx, wheel_y), 1.8, 0.0, TAU, 10, color, 1.4, true)
+			draw_arc(wheel_base + right_dir * wx, 1.8, 0.0, TAU, 10, color, 1.4, true)
 		# Turret gun line
-		draw_line(center + Vector2(0.0, fwd * 2.5), center + Vector2(0.0, fwd * 11.2), color, 1.4, true)
-		_draw_centered_text(center + Vector2(0.0, -fwd * 0.8), "БТР", 7, COLOR_LABEL_LIGHT)
-		bar_offset_y = 14.5
+		draw_line(center + fwd_dir * 2.5, center + fwd_dir * 11.2, color, 1.4, true)
+		_draw_centered_text(center - fwd_dir * 0.8, "БТР", 7, COLOR_LABEL_LIGHT)
+		bar_offset_y = 15.5
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 10.0)
@@ -506,17 +567,23 @@ func _draw_stadium_outline(
 	half_h: float,
 	fill_col: Color,
 	stroke_col: Color,
-	width: float
+	width: float,
+	axis_x: Vector2 = Vector2.RIGHT,
+	axis_y: Vector2 = Vector2.DOWN
 ) -> void:
 	var pts: PackedVector2Array = PackedVector2Array()
 	var straight_half: float = maxf(half_w - half_h, 1.0)
 	var arc_steps: int = 8
 	for i: int in range(arc_steps + 1):
 		var a: float = -PI * 0.5 + float(i) * (PI / float(arc_steps))
-		pts.append(center + Vector2(straight_half + cos(a) * half_h, sin(a) * half_h))
+		var lx: float = straight_half + cos(a) * half_h
+		var ly: float = sin(a) * half_h
+		pts.append(center + axis_x * lx + axis_y * ly)
 	for i: int in range(arc_steps + 1):
 		var a: float = PI * 0.5 + float(i) * (PI / float(arc_steps))
-		pts.append(center + Vector2(-straight_half + cos(a) * half_h, sin(a) * half_h))
+		var lx: float = -straight_half + cos(a) * half_h
+		var ly: float = sin(a) * half_h
+		pts.append(center + axis_x * lx + axis_y * ly)
 	draw_colored_polygon(pts, fill_col)
 	var closed: PackedVector2Array = pts.duplicate()
 	closed.append(pts[0])
@@ -562,7 +629,8 @@ func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_mete
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var fwd: float = -1.0 if entity.faction == TacticalTypes.Faction.ALLY else 1.0
+	var fwd_dir: Vector2 = _get_world_north_screen_dir() if entity.faction == TacticalTypes.Faction.ALLY else -_get_world_north_screen_dir()
+	var right_dir: Vector2 = Vector2(-fwd_dir.y, fwd_dir.x)
 	var role: TacticalTypes.SoldierRole = entity.soldier_role
 
 	# Subtle dark backing disc so Russian tactical line symbols stay ultra-crisp over radar rings
@@ -570,7 +638,7 @@ func _draw_soldier(entity: TacticalEntityData) -> void:
 
 	match role:
 		TacticalTypes.SoldierRole.SQUAD_LEADER:
-			# Russian Armed Forces Command Post / Squad Leader pennant flag on staff
+			# Russian Armed Forces Command Post / Squad Leader pennant flag on staff (stays upright)
 			var base: Vector2 = center + Vector2(-2.5, 5.5)
 			var top: Vector2 = center + Vector2(-2.5, -7.5)
 			draw_circle(base, 2.2, color)
@@ -584,60 +652,71 @@ func _draw_soldier(entity: TacticalEntityData) -> void:
 			draw_polyline(PackedVector2Array([flag_pts[0], flag_pts[1], flag_pts[2], flag_pts[0]]), color, 1.6, true)
 		TacticalTypes.SoldierRole.GRENADIER:
 			# Russian Armed Forces RPG symbol: shaft forward with wide V-chevron warhead & rear exhaust flare
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 7.5)
+			var tail: Vector2 = center - fwd_dir * 5.0
+			var tip: Vector2 = center + fwd_dir * 7.5
 			draw_line(tail, tip, color, 1.8, true)
-			draw_line(tip + Vector2(-4.5, -fwd * 4.0), tip, color, 1.8, true)
-			draw_line(tip + Vector2(4.5, -fwd * 4.0), tip, color, 1.8, true)
-			draw_line(tail + Vector2(-2.8, -fwd * 2.0), tail + Vector2(2.8, -fwd * 2.0), color, 1.6, true)
+			draw_line(tip - fwd_dir * 4.0 - right_dir * 4.5, tip, color, 1.8, true)
+			draw_line(tip - fwd_dir * 4.0 + right_dir * 4.5, tip, color, 1.8, true)
+			var flare: Vector2 = tail - fwd_dir * 2.0
+			draw_line(flare - right_dir * 2.8, flare + right_dir * 2.8, color, 1.6, true)
 		TacticalTypes.SoldierRole.MACHINE_GUNNER:
 			# Russian Armed Forces Machine Gun symbol: shaft with bipod legs & cross-bar
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 7.5)
+			var tail: Vector2 = center - fwd_dir * 5.0
+			var tip: Vector2 = center + fwd_dir * 7.5
 			draw_line(tail, tip, color, 1.8, true)
-			draw_line(tip + Vector2(-3.8, -fwd * 3.6), tip, color, 1.6, true)
-			draw_line(tip + Vector2(3.8, -fwd * 3.6), tip, color, 1.6, true)
-			draw_line(center + Vector2(-4.5, 0.0), center + Vector2(4.5, 0.0), color, 1.8, true)
-			draw_line(tail + Vector2(-3.0, 0.0), tail + Vector2(3.0, 0.0), color, 1.4, true)
+			draw_line(tip - fwd_dir * 3.6 - right_dir * 3.8, tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.6 + right_dir * 3.8, tip, color, 1.6, true)
+			draw_line(center - right_dir * 4.5, center + right_dir * 4.5, color, 1.8, true)
+			draw_line(tail - right_dir * 3.0, tail + right_dir * 3.0, color, 1.4, true)
 		TacticalTypes.SoldierRole.SNIPER:
 			# Russian Armed Forces Sniper symbol: long slender arrow with optical scope circle in middle
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.5)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 8.5)
+			var tail: Vector2 = center - fwd_dir * 5.5
+			var tip: Vector2 = center + fwd_dir * 8.5
 			draw_line(tail, tip, color, 1.6, true)
-			draw_line(tip + Vector2(-3.0, -fwd * 3.2), tip, color, 1.6, true)
-			draw_line(tip + Vector2(3.0, -fwd * 3.2), tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.2 - right_dir * 3.0, tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.2 + right_dir * 3.0, tip, color, 1.6, true)
 			draw_arc(center, 3.0, 0.0, TAU, 14, color, 1.5, true)
 		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
 			# Senior Rifleman: rifle arrow with twin crossbars
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 7.0)
+			var tail: Vector2 = center - fwd_dir * 5.0
+			var tip: Vector2 = center + fwd_dir * 7.0
 			draw_circle(tail, 2.0, color)
 			draw_line(tail, tip, color, 1.7, true)
-			draw_line(tip + Vector2(-3.2, -fwd * 3.0), tip, color, 1.6, true)
-			draw_line(tip + Vector2(3.2, -fwd * 3.0), tip, color, 1.6, true)
-			draw_line(center + Vector2(-3.2, -fwd * 0.5), center + Vector2(3.2, -fwd * 0.5), color, 1.5, true)
-			draw_line(center + Vector2(-2.6, fwd * 1.8), center + Vector2(2.6, fwd * 1.8), color, 1.3, true)
+			draw_line(tip - fwd_dir * 3.0 - right_dir * 3.2, tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.0 + right_dir * 3.2, tip, color, 1.6, true)
+			var bar1: Vector2 = center - fwd_dir * 0.5
+			var bar2: Vector2 = center + fwd_dir * 1.8
+			draw_line(bar1 - right_dir * 3.2, bar1 + right_dir * 3.2, color, 1.5, true)
+			draw_line(bar2 - right_dir * 2.6, bar2 + right_dir * 2.6, color, 1.3, true)
 		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
 			# Grenadier Assistant: rifle arrow with small side ammo bar
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 4.8)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 6.5)
+			var tail: Vector2 = center - fwd_dir * 4.8
+			var tip: Vector2 = center + fwd_dir * 6.5
 			draw_circle(tail, 2.0, color)
 			draw_line(tail, tip, color, 1.6, true)
-			draw_line(tip + Vector2(-3.0, -fwd * 2.8), tip, color, 1.5, true)
-			draw_line(tip + Vector2(3.0, -fwd * 2.8), tip, color, 1.5, true)
-			draw_rect(Rect2(center + Vector2(2.6, -2.0), Vector2(3.2, 4.0)), color, false, 1.2)
+			draw_line(tip - fwd_dir * 2.8 - right_dir * 3.0, tip, color, 1.5, true)
+			draw_line(tip - fwd_dir * 2.8 + right_dir * 3.0, tip, color, 1.5, true)
+			var box_c: Vector2 = center + right_dir * 4.2
+			var box_pts: PackedVector2Array = PackedVector2Array([
+				box_c - right_dir * 1.6 - fwd_dir * 2.0,
+				box_c + right_dir * 1.6 - fwd_dir * 2.0,
+				box_c + right_dir * 1.6 + fwd_dir * 2.0,
+				box_c - right_dir * 1.6 + fwd_dir * 2.0,
+				box_c - right_dir * 1.6 - fwd_dir * 2.0,
+			])
+			draw_polyline(box_pts, color, 1.2, true)
 		TacticalTypes.SoldierRole.DRIVER_MECHANIC, TacticalTypes.SoldierRole.GUNNER_OPERATOR:
 			# Vehicle crew symbol: circle with role code (МВ / ОН)
 			draw_arc(center, 6.2, 0.0, TAU, 18, color, 1.6, true)
 			_draw_centered_text(center, get_role_short_code(role), 7, color)
 		_:
 			# Rifleman (Стрелок): classic Russian Armed Forces rifleman dot + forward arrow
-			var tail: Vector2 = center + Vector2(0.0, -fwd * 4.8)
-			var tip: Vector2 = center + Vector2(0.0, fwd * 6.5)
+			var tail: Vector2 = center - fwd_dir * 4.8
+			var tip: Vector2 = center + fwd_dir * 6.5
 			draw_circle(tail, 2.2, color)
 			draw_line(tail, tip, color, 1.7, true)
-			draw_line(tip + Vector2(-3.2, -fwd * 3.2), tip, color, 1.6, true)
-			draw_line(tip + Vector2(3.2, -fwd * 3.2), tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.2 - right_dir * 3.2, tip, color, 1.6, true)
+			draw_line(tip - fwd_dir * 3.2 + right_dir * 3.2, tip, color, 1.6, true)
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 7.5)

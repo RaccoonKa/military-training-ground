@@ -176,6 +176,11 @@ func bind_simulation(simulation: TacticalSimulation) -> void:
 	_refresh_selected_card()
 
 
+func bind_camera(camera: RtsCamera) -> void:
+	if minimap_view != null:
+		minimap_view.bind_camera(camera)
+
+
 func set_combat_enabled(enabled: bool) -> void:
 	if combat_enabled_check != null:
 		combat_enabled_check.set_pressed_no_signal(enabled)
