@@ -64,11 +64,43 @@ func is_battle_ended() -> bool:
 	return _battle_ended_reported
 
 
+func get_entity_trench_posture(
+	entity: TacticalEntityData,
+	knowledge: AiKnowledge
+) -> TrenchGeometry.TrenchPosture:
+	if entity == null or knowledge == null:
+		return TrenchGeometry.TrenchPosture.OUTSIDE
+	if entity.entity_type != TacticalTypes.EntityType.SOLDIER:
+		return TrenchGeometry.TrenchPosture.OUTSIDE
+
+	var in_deep: bool = false
+	for trench: Dictionary in knowledge.get_known_trenches():
+		var t_pos: Vector2 = trench["position_xz"] as Vector2
+		var posture: TrenchGeometry.TrenchPosture = TrenchGeometry.get_trench_posture(entity.position_xz, t_pos)
+		if posture == TrenchGeometry.TrenchPosture.FIRING_BAY:
+			return TrenchGeometry.TrenchPosture.FIRING_BAY
+		if posture == TrenchGeometry.TrenchPosture.DEEP_COVER:
+			in_deep = true
+
+	if in_deep:
+		return TrenchGeometry.TrenchPosture.DEEP_COVER
+	return TrenchGeometry.TrenchPosture.OUTSIDE
+
+
+func is_entity_in_deep_trench_cover(
+	entity: TacticalEntityData,
+	knowledge: AiKnowledge
+) -> bool:
+	return get_entity_trench_posture(entity, knowledge) == TrenchGeometry.TrenchPosture.DEEP_COVER
+
+
 func is_point_in_trench_cover(pos_xz: Vector2, knowledge: AiKnowledge) -> bool:
 	if knowledge == null:
 		return false
 	for trench: Dictionary in knowledge.get_known_trenches():
 		var t_pos: Vector2 = trench["position_xz"] as Vector2
+		if TrenchGeometry.get_trench_posture(pos_xz, t_pos) != TrenchGeometry.TrenchPosture.OUTSIDE:
+			return true
 		var half_size: Vector2 = trench["half_size_xz"] as Vector2
 		if (
 			absf(pos_xz.x - t_pos.x) <= half_size.x
@@ -102,6 +134,18 @@ func compute_shot_parameters(
 	knowledge: AiKnowledge,
 	is_moving: bool
 ) -> Dictionary:
+	var attacker_posture: TrenchGeometry.TrenchPosture = get_entity_trench_posture(attacker, knowledge)
+	var target_posture: TrenchGeometry.TrenchPosture = get_entity_trench_posture(target, knowledge)
+
+	# Soldiers deep inside the trench outside firing bays cannot shoot and cannot be hit
+	if attacker_posture == TrenchGeometry.TrenchPosture.DEEP_COVER or target_posture == TrenchGeometry.TrenchPosture.DEEP_COVER:
+		return {
+			"hit_chance": 0.0,
+			"damage": 0.0,
+			"in_cover": target_posture != TrenchGeometry.TrenchPosture.OUTSIDE,
+			"invulnerable_in_trench": target_posture == TrenchGeometry.TrenchPosture.DEEP_COVER,
+		}
+
 	var dist: float = attacker.position_xz.distance_to(target.position_xz)
 	var span: float = maxf(weapon.max_range - weapon.min_range, 1.0)
 	var norm_dist: float = clampf((dist - weapon.min_range) / span, 0.0, 1.0)
@@ -120,7 +164,10 @@ func compute_shot_parameters(
 
 	var target_in_cover: bool = (
 		target.entity_type == TacticalTypes.EntityType.SOLDIER
-		and is_point_in_trench_cover(target.position_xz, knowledge)
+		and (
+			target_posture == TrenchGeometry.TrenchPosture.FIRING_BAY
+			or is_point_in_trench_cover(target.position_xz, knowledge)
+		)
 	)
 	if target_in_cover:
 		hit_chance *= TRENCH_COVER_HIT_MULT
@@ -130,6 +177,7 @@ func compute_shot_parameters(
 		"hit_chance": clampf(hit_chance, 0.03, 0.96),
 		"damage": maxf(dmg, 0.0),
 		"in_cover": target_in_cover,
+		"invulnerable_in_trench": false,
 	}
 
 
@@ -177,13 +225,18 @@ func step_combat(
 			continue
 		if attacker.ammo == 0:
 			continue
+		# Soldiers deep inside trench channels outside firing bays cannot shoot
+		if is_entity_in_deep_trench_cover(attacker, knowledge):
+			if _cooldowns.has(attacker.id):
+				_cooldowns[attacker.id] = maxf(_cooldowns[attacker.id] - delta, 0.0)
+			continue
 
 		var weapon: WeaponProfiles.WeaponProfile = WeaponProfiles.get_profile_for_entity(attacker)
 		if weapon.weapon_kind == WeaponProfiles.WeaponKind.NONE or weapon.max_range <= 0.0:
 			continue
 
 		var opponents: Array[TacticalEntityData] = active_enemies if attacker.faction == TacticalTypes.Faction.ALLY else active_allies
-		var target: TacticalEntityData = _select_target(attacker, weapon, opponents, battle_state, priority_targets)
+		var target: TacticalEntityData = _select_target(attacker, weapon, opponents, battle_state, priority_targets, knowledge)
 		if target == null:
 			if _cooldowns.has(attacker.id):
 				_cooldowns[attacker.id] = maxf(_cooldowns[attacker.id] - delta, 0.0)
@@ -284,7 +337,8 @@ func _select_target(
 	weapon: WeaponProfiles.WeaponProfile,
 	opponents: Array[TacticalEntityData],
 	battle_state: BattleState,
-	priority_targets: Dictionary[int, int]
+	priority_targets: Dictionary[int, int],
+	knowledge: AiKnowledge
 ) -> TacticalEntityData:
 	var max_fire_range: float = weapon.max_range
 	if attacker.faction == TacticalTypes.Faction.ENEMY:
@@ -294,7 +348,7 @@ func _select_target(
 		var pref_id: int = priority_targets[attacker.id]
 		if pref_id != BattleState.NO_SELECTION:
 			var pref: TacticalEntityData = battle_state.get_entity(pref_id)
-			if _is_valid_target_in_range(attacker, pref, weapon.min_range, max_fire_range):
+			if _is_valid_target_in_range(attacker, pref, weapon.min_range, max_fire_range, knowledge):
 				return pref
 
 	var observer_role: TacticalTypes.SoldierRole = attacker.soldier_role
@@ -304,7 +358,7 @@ func _select_target(
 	var best: TacticalEntityData = null
 	var best_score: float = -1e9
 	for candidate: TacticalEntityData in opponents:
-		if not _is_valid_target_in_range(attacker, candidate, weapon.min_range, max_fire_range):
+		if not _is_valid_target_in_range(attacker, candidate, weapon.min_range, max_fire_range, knowledge):
 			continue
 		var score: float = _score_combat_target(attacker, observer_role, candidate)
 		if score > best_score:
@@ -318,7 +372,8 @@ func _is_valid_target_in_range(
 	attacker: TacticalEntityData,
 	target: TacticalEntityData,
 	min_range: float,
-	max_range: float
+	max_range: float,
+	knowledge: AiKnowledge
 ) -> bool:
 	if target == null or not target.is_active or not _is_combat_unit(target):
 		return false
@@ -326,6 +381,9 @@ func _is_valid_target_in_range(
 		return false
 	# ALLY units never cheat on undetected enemies
 	if attacker.faction == TacticalTypes.Faction.ALLY and not target.is_detected:
+		return false
+	# Soldiers deep inside trench channels outside firing bays cannot be hit or targeted
+	if is_entity_in_deep_trench_cover(target, knowledge):
 		return false
 
 	var dist: float = attacker.position_xz.distance_to(target.position_xz)

@@ -603,6 +603,14 @@ func _append_tactical_ai_details(lines: PackedStringArray, entity: TacticalEntit
 		return
 
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+		var posture: TrenchGeometry.TrenchPosture = _simulation.get_entity_trench_posture(entity.id)
+		match posture:
+			TrenchGeometry.TrenchPosture.FIRING_BAY:
+				lines.append("Укрытие: Огневая ячейка (стрельба + укрытие)")
+			TrenchGeometry.TrenchPosture.DEEP_COVER:
+				lines.append("Укрытие: Глубина окопа (неуязвим, без стрельбы)")
+			_:
+				lines.append("Укрытие: Открытая местность")
 		if entity.faction == TacticalTypes.Faction.ALLY and entity.is_active:
 			var target_id: int = _simulation.get_ally_priority_target(entity.id)
 			if target_id >= 0:

@@ -399,34 +399,28 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	for i: int in range(local_centerline.size()):
 		screen_pts[i] = world_xz_to_local(entity.position_xz + local_centerline[i])
 
-	# Russian Armed Forces map symbol for trench: bold zig-zag line with forward firing notches (facing enemy -Z)
+	# Russian Armed Forces map symbol for trench: bold zig-zag line + exact equipped firing bays
 	var line_width: float = maxf(2.0, pixels_per_meter * 1.1)
 	draw_polyline(screen_pts, COLOR_TRENCH, line_width, true)
 
-	var notch_len: float = maxf(4.2, pixels_per_meter * 2.2)
-	var notch_step_px: float = maxf(8.5, pixels_per_meter * 6.0)
-	var north_dir: Vector2 = _get_world_north_screen_dir()
-	for i: int in range(screen_pts.size() - 1):
-		var a: Vector2 = screen_pts[i]
-		var b: Vector2 = screen_pts[i + 1]
-		var seg_vec: Vector2 = b - a
-		var seg_len: float = seg_vec.length()
-		if seg_len < 3.0:
+	var notch_len: float = maxf(4.5, pixels_per_meter * 2.4)
+	var bay_color: Color = Color(0.95, 0.86, 0.54, 0.96)
+	for bay: Dictionary in TrenchGeometry.get_firing_bays():
+		var local_pos: Vector2 = bay["local_pos"] as Vector2
+		var fire_dir_world: Vector2 = bay["fire_dir"] as Vector2
+		var dir_world: Vector2 = bay["dir"] as Vector2
+		var base_pt: Vector2 = world_xz_to_local(entity.position_xz + local_pos)
+		var tip_pt: Vector2 = world_xz_to_local(entity.position_xz + local_pos + fire_dir_world * 3.0)
+		var fire_screen: Vector2 = (tip_pt - base_pt)
+		if fire_screen.length_squared() < 0.001:
 			continue
-		var dir: Vector2 = seg_vec / seg_len
-		# Pick perpendicular normal pointing toward world North (-Z / enemy direction)
-		var normal: Vector2 = Vector2(-dir.y, dir.x)
-		if normal.dot(north_dir) < 0.0:
-			normal = -normal
-		var count: int = maxi(1, int(floor(seg_len / notch_step_px)))
-		for k: int in range(count):
-			var t: float = (float(k) + 0.5) / float(count)
-			var base_pt: Vector2 = a.lerp(b, t)
-			var tip_pt: Vector2 = base_pt + normal * notch_len
-			draw_line(base_pt, tip_pt, COLOR_TRENCH, 1.4, true)
-			# Small T-tick for firing bay
-			var wing: Vector2 = dir * 1.8
-			draw_line(tip_pt - wing, tip_pt + wing, COLOR_TRENCH, 1.2, true)
+		fire_screen = fire_screen.normalized()
+		var dir_pt: Vector2 = world_xz_to_local(entity.position_xz + local_pos + dir_world * 3.0)
+		var wing_screen: Vector2 = (dir_pt - base_pt).normalized() * 2.4
+		var notch_tip: Vector2 = base_pt + fire_screen * notch_len
+		draw_line(base_pt, notch_tip, bay_color, 1.5, true)
+		draw_line(notch_tip - wing_screen, notch_tip + wing_screen, bay_color, 1.4, true)
+		draw_circle(base_pt, 1.7, bay_color)
 
 
 func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -883,6 +877,11 @@ func _handle_right_click(click_pos: Vector2) -> void:
 
 	var map_size: Vector2 = _get_map_size_xz()
 	var target_xz: Vector2 = local_to_world_xz(click_pos).clamp(Vector2.ZERO, map_size)
+	if selected.entity_type == TacticalTypes.EntityType.SOLDIER:
+		for ent: TacticalEntityData in _battle_state.get_all_entities():
+			if ent != null and ent.entity_type == TacticalTypes.EntityType.TRENCH:
+				target_xz = TrenchGeometry.snap_world_point_to_firing_bay(target_xz, ent.position_xz)
+				break
 	_battle_state.set_destination(selected.id, target_xz)
 
 

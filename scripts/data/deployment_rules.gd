@@ -222,6 +222,11 @@ static func try_place_entity(
 
 	var map_size: Vector2 = state.map_size_xz if (state.map_size_xz.x > 0.0 and state.map_size_xz.y > 0.0) else Vector2(260.0, 260.0)
 	var clamped_pos: Vector2 = world_pos_xz.clamp(Vector2(2.0, 2.0), map_size - Vector2(2.0, 2.0))
+	if tool == PlacementTool.PLACE_ALLY_SOLDIER or tool == PlacementTool.PLACE_ENEMY_SOLDIER:
+		for existing: TacticalEntityData in state.get_all_entities():
+			if existing != null and existing.entity_type == TacticalTypes.EntityType.TRENCH:
+				clamped_pos = TrenchGeometry.snap_world_point_to_firing_bay(clamped_pos, existing.position_xz)
+				break
 	var counts: Dictionary = get_counts(state)
 
 	var entity: TacticalEntityData = TacticalEntityData.new()
@@ -368,16 +373,23 @@ static func auto_deploy(
 	ally_veh.is_active = true
 	state.add_entity(ally_veh)
 
-	# If player hasn't placed allied soldiers yet, deploy the exact 9-soldier squad roster
+	# If player hasn't placed allied soldiers yet, deploy the exact 9-soldier squad roster onto equipped firing bays
 	var ally_count: int = existing_ally_soldiers
 	if ally_count == 0:
+		var bays: PackedVector2Array = TrenchGeometry.get_firing_positions_world(trench_pos)
+		var bay_leader: Vector2 = bays[4] if bays.size() > 4 else trench_pos + Vector2(2.0, 4.4)
+		var bay_senior: Vector2 = bays[5] if bays.size() > 5 else trench_pos + Vector2(11.74, -5.16)
+		var bay_gren: Vector2 = bays[2] if bays.size() > 2 else trench_pos + Vector2(-12.32, -4.32)
+		var bay_asst: Vector2 = bays[3] if bays.size() > 3 else trench_pos + Vector2(-7.68, -3.68)
+		var bay_r1: Vector2 = bays[0] if bays.size() > 0 else trench_pos + Vector2(-35.84, -4.2)
+		var bay_r2: Vector2 = bays[7] if bays.size() > 7 else trench_pos + Vector2(36.31, -3.18)
 		var squad_slots: Array[Dictionary] = [
-			{"role": TacticalTypes.SoldierRole.SQUAD_LEADER, "name": "Командир отделения", "pos": trench_pos + Vector2(2.0, 4.4)},
-			{"role": TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, "name": "Старший стрелок", "pos": trench_pos + Vector2(13.5, -5.0)},
-			{"role": TacticalTypes.SoldierRole.GRENADIER, "name": "Гранатомётчик", "pos": trench_pos + Vector2(-12.3, -4.3)},
-			{"role": TacticalTypes.SoldierRole.GRENADIER_ASSISTANT, "name": "Помощник гранатомётчика", "pos": trench_pos + Vector2(-7.7, -3.7)},
-			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 1", "pos": trench_pos + Vector2(-33.7, -4.2)},
-			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 2", "pos": trench_pos + Vector2(36.3, -3.2)},
+			{"role": TacticalTypes.SoldierRole.SQUAD_LEADER, "name": "Командир отделения", "pos": bay_leader},
+			{"role": TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, "name": "Старший стрелок", "pos": bay_senior},
+			{"role": TacticalTypes.SoldierRole.GRENADIER, "name": "Гранатомётчик", "pos": bay_gren},
+			{"role": TacticalTypes.SoldierRole.GRENADIER_ASSISTANT, "name": "Помощник гранатомётчика", "pos": bay_asst},
+			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 1", "pos": bay_r1},
+			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 2", "pos": bay_r2},
 			{"role": TacticalTypes.SoldierRole.SNIPER, "name": "Снайпер", "pos": trench_pos + Vector2(-46.0, 14.0)},
 			{"role": TacticalTypes.SoldierRole.DRIVER_MECHANIC, "name": "Механик-водитель", "pos": ally_veh.position_xz + Vector2(-4.5, 2.0)},
 			{"role": TacticalTypes.SoldierRole.GUNNER_OPERATOR, "name": "Наводчик-оператор", "pos": ally_veh.position_xz + Vector2(4.5, -1.5)},

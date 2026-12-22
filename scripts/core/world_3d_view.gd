@@ -214,6 +214,8 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 	var hit_point: Vector3 = ground_hit["position"] as Vector3
 	var map_size: Vector2 = _get_map_size_xz()
 	var target_xz: Vector2 = Vector2(hit_point.x, hit_point.z).clamp(Vector2.ZERO, map_size)
+	if selected.entity_type == TacticalTypes.EntityType.SOLDIER and terrain_field != null:
+		target_xz = TrenchGeometry.snap_world_point_to_firing_bay(target_xz, terrain_field.get_trench_pos_xz())
 	_battle_state.set_destination(selected.id, target_xz)
 
 

@@ -221,6 +221,14 @@ func _update_position_slots(
 	var rifle_pool: Array[TacticalEntityData] = []
 	var assistants: Array[TacticalEntityData] = []
 	var half_span: float = minf(map_size_xz.x * 0.24, TRENCH_MAX_HALF_SPAN)
+	var firing_bays: PackedVector2Array = PackedVector2Array()
+	if trench_pos.x >= 0.0 and map_size_xz.x >= 160.0:
+		for bay_pt: Vector2 in TrenchGeometry.get_firing_positions_world(trench_pos):
+			if (
+				bay_pt.x >= EDGE_MARGIN and bay_pt.x <= map_size_xz.x - EDGE_MARGIN
+				and bay_pt.y >= EDGE_MARGIN and bay_pt.y <= map_size_xz.y - EDGE_MARGIN
+			):
+				firing_bays.append(bay_pt)
 
 	# Record manual/fixed allies so autonomous slots don't stack on top of them
 	for soldier: TacticalEntityData in active_soldiers:
@@ -236,20 +244,20 @@ func _update_position_slots(
 		match soldier.soldier_role:
 			TacticalTypes.SoldierRole.SQUAD_LEADER:
 				var shift_x: float = clampf((threat_x - anchor.x) * 0.15, -3.0, 3.0)
-				slot = _claim_spaced_slot(Vector2(anchor.x + shift_x, anchor.y), occupied, map_size_xz)
+				slot = _claim_trench_or_spaced_slot(Vector2(anchor.x + shift_x, anchor.y), firing_bays, occupied, map_size_xz)
 				_assigned_slots[soldier.id] = slot
 			TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
 				if soldier.id == _leader_id:
 					# Acting leader moves to central command position
-					slot = _claim_spaced_slot(Vector2(anchor.x, anchor.y), occupied, map_size_xz)
+					slot = _claim_trench_or_spaced_slot(Vector2(anchor.x, anchor.y), firing_bays, occupied, map_size_xz)
 				else:
 					var side: float = -1.0 if threat_x >= anchor.x else 1.0
-					slot = _claim_spaced_slot(Vector2(anchor.x + side * 5.0, anchor.y), occupied, map_size_xz)
+					slot = _claim_trench_or_spaced_slot(Vector2(anchor.x + side * 5.0, anchor.y), firing_bays, occupied, map_size_xz)
 				_assigned_slots[soldier.id] = slot
 			TacticalTypes.SoldierRole.GRENADIER:
 				var target_x: float = nearest_armor_x if nearest_armor_x >= 0.0 else threat_x
 				var desired_x: float = clampf(target_x, anchor.x - half_span, anchor.x + half_span)
-				slot = _claim_spaced_slot(Vector2(desired_x, anchor.y), occupied, map_size_xz)
+				slot = _claim_trench_or_spaced_slot(Vector2(desired_x, anchor.y), firing_bays, occupied, map_size_xz)
 				_assigned_slots[soldier.id] = slot
 			TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
 				if active_grenadier != null:
@@ -258,7 +266,7 @@ func _update_position_slots(
 					rifle_pool.append(soldier)
 			TacticalTypes.SoldierRole.MACHINE_GUNNER:
 				var mg_x: float = clampf(lerpf(anchor.x, threat_x, 0.45), anchor.x - half_span, anchor.x + half_span)
-				slot = _claim_spaced_slot(Vector2(mg_x, anchor.y), occupied, map_size_xz)
+				slot = _claim_trench_or_spaced_slot(Vector2(mg_x, anchor.y), firing_bays, occupied, map_size_xz)
 				_assigned_slots[soldier.id] = slot
 			TacticalTypes.SoldierRole.DRIVER_MECHANIC:
 				var vehicle: TacticalEntityData = _find_nearest_vehicle(soldier.position_xz, active_vehicles)
@@ -285,7 +293,7 @@ func _update_position_slots(
 			_:
 				rifle_pool.append(soldier)
 
-	# Pass 2: Pair GRENADIER_ASSISTANT right beside active GRENADIER (within ~3.0-3.5m)
+	# Pass 2: Pair GRENADIER_ASSISTANT right beside active GRENADIER (preferring an adjacent firing bay within ~5m)
 	for assistant: TacticalEntityData in assistants:
 		var gren_anchor: Vector2 = active_grenadier.position_xz
 		if _assigned_slots.has(active_grenadier.id):
@@ -294,11 +302,16 @@ func _update_position_slots(
 				gren_anchor = gren_slot
 		var side_sign: float = 1.0 if gren_anchor.x <= anchor.x else -1.0
 		var pair_pos: Vector2 = gren_anchor + Vector2(side_sign * 3.0, 0.6)
-		var clamped_pair: Vector2 = _clamp_to_map(pair_pos, map_size_xz)
-		occupied.append(clamped_pair)
-		_assigned_slots[assistant.id] = clamped_pair
+		var picked_bay: Vector2 = _find_nearest_free_firing_bay(pair_pos, firing_bays, occupied, 5.2)
+		if picked_bay.x >= 0.0:
+			occupied.append(picked_bay)
+			_assigned_slots[assistant.id] = picked_bay
+		else:
+			var clamped_pair: Vector2 = _clamp_to_map(pair_pos, map_size_xz)
+			occupied.append(clamped_pair)
+			_assigned_slots[assistant.id] = clamped_pair
 
-	# Pass 3: Distribute riflemen evenly across remaining trench frontage
+	# Pass 3: Distribute riflemen evenly across remaining trench firing bays
 	if not rifle_pool.is_empty():
 		rifle_pool.sort_custom(func(a: TacticalEntityData, b: TacticalEntityData) -> bool:
 			return a.position_xz.x < b.position_xz.x
@@ -307,8 +320,41 @@ func _update_position_slots(
 		for i: int in range(count):
 			var t: float = 0.5 if count == 1 else (float(i) / float(count - 1))
 			var desired_x: float = lerpf(anchor.x - half_span, anchor.x + half_span, t)
-			var slot: Vector2 = _claim_spaced_slot(Vector2(desired_x, anchor.y), occupied, map_size_xz)
+			var slot: Vector2 = _claim_trench_or_spaced_slot(Vector2(desired_x, anchor.y), firing_bays, occupied, map_size_xz)
 			_assigned_slots[rifle_pool[i].id] = slot
+
+
+func _claim_trench_or_spaced_slot(
+	desired: Vector2,
+	firing_bays: PackedVector2Array,
+	occupied: Array[Vector2],
+	map_size_xz: Vector2
+) -> Vector2:
+	var bay_slot: Vector2 = _find_nearest_free_firing_bay(desired, firing_bays, occupied, 1e9)
+	if bay_slot.x >= 0.0:
+		occupied.append(bay_slot)
+		return bay_slot
+	return _claim_spaced_slot(desired, occupied, map_size_xz)
+
+
+func _find_nearest_free_firing_bay(
+	desired: Vector2,
+	firing_bays: PackedVector2Array,
+	occupied: Array[Vector2],
+	max_dist: float
+) -> Vector2:
+	if firing_bays.is_empty():
+		return Vector2(-1.0, -1.0)
+	var best: Vector2 = Vector2(-1.0, -1.0)
+	var best_dist: float = max_dist
+	for bay_pt: Vector2 in firing_bays:
+		if _is_too_close(bay_pt, occupied, MIN_SLOT_SPACING * 0.75):
+			continue
+		var d: float = desired.distance_to(bay_pt)
+		if d < best_dist:
+			best_dist = d
+			best = bay_pt
+	return best
 
 
 func _claim_spaced_slot(

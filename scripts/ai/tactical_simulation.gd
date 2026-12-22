@@ -236,6 +236,13 @@ func get_combat_controller() -> CombatController:
 	return _combat_controller
 
 
+func get_entity_trench_posture(entity_id: int) -> TrenchGeometry.TrenchPosture:
+	if _battle_state == null:
+		return TrenchGeometry.TrenchPosture.OUTSIDE
+	var entity: TacticalEntityData = _battle_state.get_entity(entity_id)
+	return _combat_controller.get_entity_trench_posture(entity, _knowledge)
+
+
 func find_path_for_faction(
 	faction: TacticalTypes.Faction,
 	from_xz: Vector2,
