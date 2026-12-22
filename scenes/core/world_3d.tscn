@@ -19,8 +19,14 @@ sky_material = SubResource("ProceduralSkyMaterial_sky")
 background_mode = 2
 sky = SubResource("Sky_env")
 ambient_light_source = 2
-ambient_light_color = Color(0.78, 0.82, 0.80, 1)
-ambient_light_energy = 0.58
+ambient_light_color = Color(0.64, 0.74, 0.84, 1)
+ambient_light_energy = 0.38
+fog_enabled = true
+fog_mode = 1
+fog_light_color = Color(0.68, 0.75, 0.80, 1)
+fog_density = 0.42
+fog_depth_begin = 155.0
+fog_depth_end = 500.0
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_ground"]
 size = Vector3(260, 0.2, 260)
@@ -41,8 +47,9 @@ script = ExtResource("1_world")
 environment = SubResource("Environment_light")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.866025, -0.353553, 0.353553, 0, 0.707107, 0.707107, -0.5, -0.612372, 0.612372, 130, 80, 130)
-light_energy = 1.08
+transform = Transform3D(0.819152, -0.365998, 0.441625, 0, 0.770513, 0.637424, -0.573576, -0.522147, 0.631168, 130, 80, 130)
+light_color = Color(1, 0.96, 0.89, 1)
+light_energy = 1.28
 shadow_enabled = false
 
 [node name="TerrainField" type="Node3D" parent="."]

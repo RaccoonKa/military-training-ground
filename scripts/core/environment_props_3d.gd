@@ -120,6 +120,22 @@ func rebuild_environment(
 	_spawn_multimesh("StumpsMultiMesh", _build_stump_mesh(), _create_pine_bark_material(), stump_transforms)
 	_spawn_multimesh("FallenLogsMultiMesh", _build_fallen_log_mesh(), _create_fallen_log_material(), log_transforms)
 
+	# 4. Single-draw-call contact shadows under trees, bushes, boulders, and ruined buildings
+	var shadow_transforms: Array[Transform3D] = _build_prop_contact_shadow_transforms(
+		pine_transforms,
+		birch_transforms,
+		bush_transforms,
+		boulder_transforms,
+		ruin_zones,
+		terrain_field
+	)
+	_spawn_multimesh(
+		"PropContactShadowsMultiMesh",
+		ContactShadow3D.get_shadow_mesh(),
+		ContactShadow3D.get_shadow_material(),
+		shadow_transforms
+	)
+
 	_total_prop_instances = (
 		pine_transforms.size()
 		+ birch_transforms.size()
@@ -136,6 +152,71 @@ func rebuild_environment(
 
 func get_total_prop_instances() -> int:
 	return _total_prop_instances
+
+
+func _build_prop_contact_shadow_transforms(
+	pines: Array[Transform3D],
+	birches: Array[Transform3D],
+	bushes: Array[Transform3D],
+	boulders: Array[Transform3D],
+	ruin_zones: Array[Dictionary],
+	terrain_field: TerrainField3D
+) -> Array[Transform3D]:
+	var shadows: Array[Transform3D] = []
+	# Slight directional shift away from SunLight (sun comes from +X/+Z -> cast shadow toward -X/-Z)
+	var sun_cast_dir: Vector2 = Vector2(-0.48, -0.58)
+
+	for xf: Transform3D in pines:
+		var s: float = xf.basis.get_scale().x
+		var diam: float = 5.4 * s
+		shadows.append(_make_ground_shadow_transform(xf.origin, sun_cast_dir * (1.25 * s), diam, diam * 1.18, terrain_field))
+
+	for xf: Transform3D in birches:
+		var s: float = xf.basis.get_scale().x
+		var diam: float = 4.6 * s
+		shadows.append(_make_ground_shadow_transform(xf.origin, sun_cast_dir * (1.15 * s), diam, diam * 1.16, terrain_field))
+
+	for xf: Transform3D in bushes:
+		var s: float = xf.basis.get_scale().x
+		var diam: float = 2.6 * s
+		shadows.append(_make_ground_shadow_transform(xf.origin, sun_cast_dir * (0.45 * s), diam, diam * 1.12, terrain_field))
+
+	for xf: Transform3D in boulders:
+		var s: float = xf.basis.get_scale().x
+		var diam: float = 2.5 * s
+		shadows.append(_make_ground_shadow_transform(xf.origin, sun_cast_dir * (0.35 * s), diam, diam * 1.10, terrain_field))
+
+	for rz: Dictionary in ruin_zones:
+		var c: Vector2 = rz["pos"] as Vector2
+		var r: float = float(rz["radius"])
+		var ground_y: float = terrain_field.sample_mesh_surface_y(c.x, c.y) if terrain_field != null else 0.0
+		var diam: float = r * 2.25
+		shadows.append(_make_ground_shadow_transform(Vector3(c.x, ground_y, c.y), sun_cast_dir * 1.1, diam, diam * 1.12, terrain_field))
+
+	return shadows
+
+
+func _make_ground_shadow_transform(
+	base_origin: Vector3,
+	offset_xz: Vector2,
+	width_x: float,
+	length_z: float,
+	terrain_field: TerrainField3D
+) -> Transform3D:
+	var sx: float = base_origin.x + offset_xz.x
+	var sz: float = base_origin.z + offset_xz.y
+	var sy: float = terrain_field.sample_mesh_surface_y(sx, sz) if terrain_field != null else base_origin.y
+	var up: Vector3 = Vector3.UP
+	if terrain_field != null:
+		var eps: float = 1.2
+		var hx: float = terrain_field.sample_mesh_surface_y(sx + eps, sz) - terrain_field.sample_mesh_surface_y(sx - eps, sz)
+		var hz: float = terrain_field.sample_mesh_surface_y(sx, sz + eps) - terrain_field.sample_mesh_surface_y(sx, sz - eps)
+		up = Vector3(-hx, 2.0 * eps, -hz).normalized()
+	var right: Vector3 = Vector3(1.0, 0.0, 0.0)
+	var fwd: Vector3 = right.cross(up).normalized()
+	right = up.cross(fwd).normalized()
+	var basis: Basis = Basis(right * width_x, up, fwd * length_z)
+	return Transform3D(basis, Vector3(sx, sy + 0.06, sz))
 
 
 func get_ruin_count() -> int:

@@ -55,6 +55,7 @@ var _inactive_material: StandardMaterial3D = null
 
 var _has_custom_model: bool = false
 var _custom_model_mount: Node3D = null
+var _contact_shadow: MeshInstance3D = null
 var _animation_player: AnimationPlayer = null
 var _soldier_animator: SoldierAnimator3D = null
 var _idle_anim_name: StringName = &""
@@ -79,6 +80,19 @@ func _ready() -> void:
 		mount_model_scene(model_scene)
 	else:
 		_refresh_turret_node()
+	_ensure_unit_contact_shadow()
+
+
+func _ensure_unit_contact_shadow() -> void:
+	if visual_root == null or _contact_shadow != null:
+		return
+	var lower_name: String = name.to_lower()
+	if "soldier" in lower_name:
+		_contact_shadow = ContactShadow3D.create_shadow_instance(1.25, 1.35, 0.04)
+		visual_root.add_child(_contact_shadow)
+	elif "btr" in lower_name or "bmp" in lower_name or "tank" in lower_name:
+		_contact_shadow = ContactShadow3D.create_shadow_instance(4.6, 8.6, 0.06)
+		visual_root.add_child(_contact_shadow)
 
 
 func mount_model_scene(scene: PackedScene) -> bool:

@@ -46,6 +46,14 @@ void fragment() {
 
 	// Crisp cool alpine snow with slight texture micro-variation
 	vec3 snow_col = mix(vec3(0.86, 0.90, 0.95), vec3(0.95, 0.97, 0.99), clamp(0.5 + organic_fine * 0.4, 0.0, 1.0));
-	ALBEDO = mix(terrain_col, snow_col, snow_weight);
+	vec3 base_albedo = mix(terrain_col, snow_col, snow_weight);
+
+	// Lightweight analytical hill-relief self-shadowing (cool shadow tint on away-facing slopes)
+	vec3 sun_dir = normalize(vec3(0.44, 0.64, 0.63));
+	float sun_facing = clamp(dot(v_world_normal, sun_dir), 0.0, 1.0);
+	float slope_ao = mix(0.76, 1.05, smoothstep(0.15, 0.88, sun_facing));
+	vec3 shadow_tint = mix(vec3(0.86, 0.90, 0.98), vec3(1.02, 1.0, 0.97), sun_facing);
+
+	ALBEDO = base_albedo * slope_ao * shadow_tint;
 	ROUGHNESS = 1.0;
 }
