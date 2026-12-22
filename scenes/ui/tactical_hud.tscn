@@ -205,7 +205,7 @@ text = "Выбор и приказы (ЛКМ / ПКМ)"
 layout_mode = 2
 theme_override_colors/font_color = Color(0.42, 0.80, 0.98, 1)
 theme_override_font_sizes/font_size = 12
-text = "СОЮЗНИКИ (техника 0/1)"
+text = "СОЮЗНИКИ (бойцы 0/9 · техника 0/1)"
 
 [node name="AllySoldierRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
@@ -216,25 +216,23 @@ layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 selected = 0
-item_count = 9
-popup/item_0/text = "Стрелок"
-popup/item_0/id = 5
-popup/item_1/text = "Командир отделения"
-popup/item_1/id = 1
-popup/item_2/text = "Старший стрелок"
-popup/item_2/id = 6
-popup/item_3/text = "Гранатомётчик"
-popup/item_3/id = 2
-popup/item_4/text = "Пом. гранатомётчика"
-popup/item_4/id = 3
-popup/item_5/text = "Пулемётчик"
-popup/item_5/id = 4
-popup/item_6/text = "Снайпер"
-popup/item_6/id = 9
-popup/item_7/text = "Механик-водитель"
-popup/item_7/id = 7
-popup/item_8/text = "Оператор-наводчик"
-popup/item_8/id = 8
+item_count = 8
+popup/item_0/text = "Командир отделения (0/1)"
+popup/item_0/id = 1
+popup/item_1/text = "Наводчик-оператор (0/1)"
+popup/item_1/id = 8
+popup/item_2/text = "Механик-водитель (0/1)"
+popup/item_2/id = 7
+popup/item_3/text = "Старший стрелок (0/1)"
+popup/item_3/id = 6
+popup/item_4/text = "Снайпер (0/1)"
+popup/item_4/id = 9
+popup/item_5/text = "Гранатомётчик (0/1)"
+popup/item_5/id = 2
+popup/item_6/text = "Пом. гранатомётчика (0/1)"
+popup/item_6/id = 3
+popup/item_7/text = "Стрелок (0/2)"
+popup/item_7/id = 5
 
 [node name="PlaceAllySoldierButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow"]
 layout_mode = 2
@@ -253,12 +251,12 @@ focus_mode = 0
 toggle_mode = true
 text = "БТР (0/1)"
 
-[node name="PlaceAllyBmpButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow"]
+[node name="PlaceAllyTankButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow"]
 layout_mode = 2
 size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
-text = "БМП (0/1)"
+text = "Танк (0/1)"
 
 [node name="ObstaclesHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2

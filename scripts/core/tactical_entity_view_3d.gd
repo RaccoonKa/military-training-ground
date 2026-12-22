@@ -405,6 +405,16 @@ func _apply_mine_fallback_visuals(entity: TacticalEntityData) -> void:
 
 func _apply_vehicle_fallback_visuals(entity: TacticalEntityData) -> void:
 	_cache_materials_recursive(visual_root)
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK and entity.is_active and visual_root != null:
+		var hull_color: Color = Color(0.24, 0.42, 0.48, 1.0) if entity.faction == TacticalTypes.Faction.ALLY else Color(0.42, 0.22, 0.20, 1.0)
+		for part_path: String in ["HullMesh", "Turret/TurretMesh", "Turret/BoreEvacuatorMesh"]:
+			var part: MeshInstance3D = visual_root.get_node_or_null(part_path) as MeshInstance3D
+			if part != null:
+				var mat: StandardMaterial3D = StandardMaterial3D.new()
+				mat.albedo_color = hull_color
+				mat.roughness = 0.84
+				part.material_override = mat
+				_cached_material_overrides[part] = mat
 	_apply_inactive_material_state(not entity.is_active)
 
 

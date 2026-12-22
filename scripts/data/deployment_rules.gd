@@ -7,19 +7,19 @@ enum PlacementTool {
 	PLACE_BARBED_WIRE,
 	PLACE_ALLY_SOLDIER,
 	PLACE_ALLY_BTR,
-	PLACE_ALLY_BMP,
+	PLACE_ALLY_TANK,
 	PLACE_ENEMY_SOLDIER,
 	PLACE_ENEMY_BTR,
 	PLACE_ENEMY_BMP,
 	PLACE_ENEMY_TANK,
 }
 
+const MAX_ALLY_SOLDIERS: int = 9
 const MAX_ALLY_VEHICLES: int = 1
 const MAX_ENEMY_VEHICLES: int = 2
 const MAX_ENEMY_SOLDIERS: int = 15
 const MAX_BARBED_WIRES: int = 2
 const MINE_SOLDIER_OFFSET: int = 2
-const DEFAULT_AUTO_SQUAD_SIZE: int = 7
 
 const MINE_EFFECT_RADIUS: float = 4.0
 const BARBED_WIRE_EFFECT_RADIUS: float = 5.0
@@ -31,6 +31,53 @@ static func is_vehicle_type(entity_type: TacticalTypes.EntityType) -> bool:
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
 		or entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
+
+
+static func get_allowed_ally_roles() -> Array[TacticalTypes.SoldierRole]:
+	return [
+		TacticalTypes.SoldierRole.SQUAD_LEADER,
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR,
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC,
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN,
+		TacticalTypes.SoldierRole.SNIPER,
+		TacticalTypes.SoldierRole.GRENADIER,
+		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT,
+		TacticalTypes.SoldierRole.RIFLEMAN,
+	]
+
+
+static func get_ally_role_limit(role: TacticalTypes.SoldierRole) -> int:
+	match role:
+		TacticalTypes.SoldierRole.RIFLEMAN:
+			return 2
+		TacticalTypes.SoldierRole.SQUAD_LEADER, \
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR, \
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC, \
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, \
+		TacticalTypes.SoldierRole.SNIPER, \
+		TacticalTypes.SoldierRole.GRENADIER, \
+		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
+			return 1
+		_:
+			return 0
+
+
+static func get_ally_role_counts(state: BattleState) -> Dictionary[int, int]:
+	var role_counts: Dictionary[int, int] = {}
+	for role: TacticalTypes.SoldierRole in get_allowed_ally_roles():
+		role_counts[int(role)] = 0
+
+	if state == null:
+		return role_counts
+
+	for entity: TacticalEntityData in state.get_all_entities():
+		if entity == null:
+			continue
+		if entity.faction == TacticalTypes.Faction.ALLY and entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+			var r_key: int = int(entity.soldier_role)
+			role_counts[r_key] = role_counts.get(r_key, 0) + 1
+
+	return role_counts
 
 
 static func get_counts(state: BattleState) -> Dictionary:
@@ -72,7 +119,11 @@ static func get_max_mines(state: BattleState) -> int:
 	return int(get_counts(state)["max_mines"])
 
 
-static func can_place(state: BattleState, tool: PlacementTool) -> Dictionary:
+static func can_place(
+	state: BattleState,
+	tool: PlacementTool,
+	soldier_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+) -> Dictionary:
 	if state == null:
 		return {"allowed": false, "reason": "Состояние боя не инициализировано"}
 
@@ -81,13 +132,32 @@ static func can_place(state: BattleState, tool: PlacementTool) -> Dictionary:
 		PlacementTool.SELECT:
 			return {"allowed": true, "reason": ""}
 		PlacementTool.PLACE_ALLY_SOLDIER:
+			var cur_as: int = int(counts["ally_soldiers"])
+			if cur_as >= MAX_ALLY_SOLDIERS:
+				return {
+					"allowed": false,
+					"reason": "Лимит отделения: максимум %d бойцов" % MAX_ALLY_SOLDIERS,
+				}
+			var role_limit: int = get_ally_role_limit(soldier_role)
+			if role_limit <= 0:
+				return {
+					"allowed": false,
+					"reason": "Роль «%s» не входит в штат отделения" % _short_role_label(soldier_role),
+				}
+			var role_counts: Dictionary[int, int] = get_ally_role_counts(state)
+			var cur_role: int = role_counts.get(int(soldier_role), 0)
+			if cur_role >= role_limit:
+				return {
+					"allowed": false,
+					"reason": "Роль «%s» уже занята (%d/%d)" % [_short_role_label(soldier_role), cur_role, role_limit],
+				}
 			return {"allowed": true, "reason": ""}
-		PlacementTool.PLACE_ALLY_BTR, PlacementTool.PLACE_ALLY_BMP:
+		PlacementTool.PLACE_ALLY_BTR, PlacementTool.PLACE_ALLY_TANK:
 			var cur_av: int = int(counts["ally_vehicles"])
 			if cur_av >= MAX_ALLY_VEHICLES:
 				return {
 					"allowed": false,
-					"reason": "Лимит техники союзников: максимум %d (БТР или БМП)" % MAX_ALLY_VEHICLES,
+					"reason": "Лимит техники союзников: максимум %d (БТР или Танк)" % MAX_ALLY_VEHICLES,
 				}
 			return {"allowed": true, "reason": ""}
 		PlacementTool.PLACE_ENEMY_SOLDIER:
@@ -139,7 +209,7 @@ static func try_place_entity(
 	soldier_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN,
 	ai_vs_ai_mode: bool = false
 ) -> Dictionary:
-	var check: Dictionary = can_place(state, tool)
+	var check: Dictionary = can_place(state, tool, soldier_role)
 	if not bool(check["allowed"]):
 		return {
 			"ok": false,
@@ -172,19 +242,23 @@ static func try_place_entity(
 			entity.entity_type = TacticalTypes.EntityType.SOLDIER
 			entity.soldier_role = role
 			entity.control_mode = ally_mode
-			entity.display_name = "%s %d" % [_short_role_label(role), int(counts["ally_soldiers"]) + 1]
+			if role == TacticalTypes.SoldierRole.RIFLEMAN:
+				var rifle_num: int = get_ally_role_counts(state).get(int(role), 0) + 1
+				entity.display_name = "Стрелок %d" % rifle_num
+			else:
+				entity.display_name = _full_role_label(role)
 		PlacementTool.PLACE_ALLY_BTR:
 			entity.faction = TacticalTypes.Faction.ALLY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BTR
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = ally_mode
 			entity.display_name = "БТР-82А"
-		PlacementTool.PLACE_ALLY_BMP:
+		PlacementTool.PLACE_ALLY_TANK:
 			entity.faction = TacticalTypes.Faction.ALLY
-			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BMP
+			entity.entity_type = TacticalTypes.EntityType.VEHICLE_TANK
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = ally_mode
-			entity.display_name = "БМП-2"
+			entity.display_name = "Танк Т-72Б"
 		PlacementTool.PLACE_ENEMY_SOLDIER:
 			var e_role: TacticalTypes.SoldierRole = soldier_role if soldier_role != TacticalTypes.SoldierRole.NONE else TacticalTypes.SoldierRole.RIFLEMAN
 			entity.faction = TacticalTypes.Faction.ENEMY
@@ -254,7 +328,7 @@ static func auto_deploy(
 			break
 
 	# Preserve player-placed allied soldiers if any exist; clear all enemies and vehicles so
-	# each side gets fresh random 1 vehicle and enemies match allied soldier count!
+	# each side gets 1 random vehicle and enemies match allied soldier count!
 	var existing_ally_soldiers: int = 0
 	var ids_to_remove: Array[int] = []
 	for entity: TacticalEntityData in state.get_all_entities():
@@ -274,17 +348,39 @@ static func auto_deploy(
 		else TacticalTypes.ControlMode.MANUAL
 	)
 
-	# If player hasn't placed allied soldiers yet, deploy a full Russian squad in the trench
+	# 1 random allied vehicle: strictly BTR or Tank (max 1)
+	var ally_vehicle_type: TacticalTypes.EntityType = (
+		TacticalTypes.EntityType.VEHICLE_BTR
+		if local_rng.randi_range(0, 1) == 0
+		else TacticalTypes.EntityType.VEHICLE_TANK
+	)
+	var ally_vehicle_name: String = "БТР-82А" if ally_vehicle_type == TacticalTypes.EntityType.VEHICLE_BTR else "Танк Т-72Б"
+	var ally_veh: TacticalEntityData = TacticalEntityData.new()
+	ally_veh.faction = TacticalTypes.Faction.ALLY
+	ally_veh.entity_type = ally_vehicle_type
+	ally_veh.soldier_role = TacticalTypes.SoldierRole.NONE
+	ally_veh.control_mode = ally_mode
+	ally_veh.display_name = ally_vehicle_name
+	var ally_veh_x: float = clampf(trench_pos.x + local_rng.randf_range(-34.0, 34.0), 18.0, map_size.x - 18.0)
+	var ally_veh_z: float = clampf(trench_pos.y + 34.0, 10.0, map_size.y - 16.0)
+	ally_veh.position_xz = Vector2(ally_veh_x, ally_veh_z)
+	ally_veh.is_detected = true
+	ally_veh.is_active = true
+	state.add_entity(ally_veh)
+
+	# If player hasn't placed allied soldiers yet, deploy the exact 9-soldier squad roster
 	var ally_count: int = existing_ally_soldiers
 	if ally_count == 0:
 		var squad_slots: Array[Dictionary] = [
-			{"role": TacticalTypes.SoldierRole.SQUAD_LEADER, "name": "Командир отделения", "offset": Vector2(2.0, 4.4)},
-			{"role": TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, "name": "Старший стрелок", "offset": Vector2(13.5, -5.0)},
-			{"role": TacticalTypes.SoldierRole.GRENADIER, "name": "Гранатомётчик", "offset": Vector2(-12.3, -4.3)},
-			{"role": TacticalTypes.SoldierRole.GRENADIER_ASSISTANT, "name": "Помощник гранатомётчика", "offset": Vector2(-7.7, -3.7)},
-			{"role": TacticalTypes.SoldierRole.MACHINE_GUNNER, "name": "Пулемётчик", "offset": Vector2(-33.7, -4.2)},
-			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 1", "offset": Vector2(36.3, -3.2)},
-			{"role": TacticalTypes.SoldierRole.SNIPER, "name": "Снайпер", "offset": Vector2(-46.0, 14.0)},
+			{"role": TacticalTypes.SoldierRole.SQUAD_LEADER, "name": "Командир отделения", "pos": trench_pos + Vector2(2.0, 4.4)},
+			{"role": TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, "name": "Старший стрелок", "pos": trench_pos + Vector2(13.5, -5.0)},
+			{"role": TacticalTypes.SoldierRole.GRENADIER, "name": "Гранатомётчик", "pos": trench_pos + Vector2(-12.3, -4.3)},
+			{"role": TacticalTypes.SoldierRole.GRENADIER_ASSISTANT, "name": "Помощник гранатомётчика", "pos": trench_pos + Vector2(-7.7, -3.7)},
+			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 1", "pos": trench_pos + Vector2(-33.7, -4.2)},
+			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 2", "pos": trench_pos + Vector2(36.3, -3.2)},
+			{"role": TacticalTypes.SoldierRole.SNIPER, "name": "Снайпер", "pos": trench_pos + Vector2(-46.0, 14.0)},
+			{"role": TacticalTypes.SoldierRole.DRIVER_MECHANIC, "name": "Механик-водитель", "pos": ally_veh.position_xz + Vector2(-4.5, 2.0)},
+			{"role": TacticalTypes.SoldierRole.GUNNER_OPERATOR, "name": "Наводчик-оператор", "pos": ally_veh.position_xz + Vector2(4.5, -1.5)},
 		]
 		for slot: Dictionary in squad_slots:
 			var s: TacticalEntityData = TacticalEntityData.new()
@@ -293,31 +389,11 @@ static func auto_deploy(
 			s.soldier_role = slot["role"] as TacticalTypes.SoldierRole
 			s.display_name = String(slot["name"])
 			s.control_mode = ally_mode
-			s.position_xz = (trench_pos + (slot["offset"] as Vector2)).clamp(Vector2(6.0, 6.0), map_size - Vector2(6.0, 6.0))
+			s.position_xz = (slot["pos"] as Vector2).clamp(Vector2(6.0, 6.0), map_size - Vector2(6.0, 6.0))
 			s.is_detected = true
 			s.is_active = true
 			state.add_entity(s)
 		ally_count = squad_slots.size()
-
-	# 1 random allied vehicle: BTR or BMP
-	var ally_vehicle_type: TacticalTypes.EntityType = (
-		TacticalTypes.EntityType.VEHICLE_BTR
-		if local_rng.randi_range(0, 1) == 0
-		else TacticalTypes.EntityType.VEHICLE_BMP
-	)
-	var ally_vehicle_name: String = "БТР-82А" if ally_vehicle_type == TacticalTypes.EntityType.VEHICLE_BTR else "БМП-2"
-	var ally_veh: TacticalEntityData = TacticalEntityData.new()
-	ally_veh.faction = TacticalTypes.Faction.ALLY
-	ally_veh.entity_type = ally_vehicle_type
-	ally_veh.soldier_role = TacticalTypes.SoldierRole.NONE
-	ally_veh.control_mode = ally_mode
-	ally_veh.display_name = ally_vehicle_name
-	var ally_veh_x: float = trench_pos.x + local_rng.randf_range(-34.0, 34.0)
-	var ally_veh_z: float = clampf(trench_pos.y + 32.0, 10.0, map_size.y - 16.0)
-	ally_veh.position_xz = Vector2(clampf(ally_veh_x, 16.0, map_size.x - 16.0), ally_veh_z)
-	ally_veh.is_detected = true
-	ally_veh.is_active = true
-	state.add_entity(ally_veh)
 
 	# Enemy soldiers: exact match to allied count (clamped to MAX_ENEMY_SOLDIERS = 15)
 	var enemy_count: int = clampi(ally_count, 1, MAX_ENEMY_SOLDIERS)
@@ -330,7 +406,7 @@ static func auto_deploy(
 		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN,
 		TacticalTypes.SoldierRole.SNIPER,
 	]
-	var spread_half_w: float = minf(map_size.x * 0.28, maxf(24.0, float(enemy_count) * 7.5))
+	var spread_half_w: float = minf(map_size.x * 0.28, maxf(24.0, float(enemy_count) * 7.0))
 	var base_enemy_z: float = clampf(trench_pos.y - 128.0, 26.0, maxf(30.0, trench_pos.y - 60.0))
 
 	for i: int in range(enemy_count):
@@ -387,6 +463,28 @@ static func auto_deploy(
 	]
 
 
+static func _full_role_label(role: TacticalTypes.SoldierRole) -> String:
+	match role:
+		TacticalTypes.SoldierRole.SQUAD_LEADER:
+			return "Командир отделения"
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return "Старший стрелок"
+		TacticalTypes.SoldierRole.GRENADIER:
+			return "Гранатомётчик"
+		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
+			return "Помощник гранатомётчика"
+		TacticalTypes.SoldierRole.MACHINE_GUNNER:
+			return "Пулемётчик"
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return "Механик-водитель"
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return "Наводчик-оператор"
+		TacticalTypes.SoldierRole.SNIPER:
+			return "Снайпер"
+		_:
+			return "Стрелок"
+
+
 static func _short_role_label(role: TacticalTypes.SoldierRole) -> String:
 	match role:
 		TacticalTypes.SoldierRole.SQUAD_LEADER:
@@ -402,7 +500,7 @@ static func _short_role_label(role: TacticalTypes.SoldierRole) -> String:
 		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
 			return "Мех.-водитель"
 		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
-			return "Опер.-наводчик"
+			return "Наводчик-оператор"
 		TacticalTypes.SoldierRole.SNIPER:
 			return "Снайпер"
 		_:

@@ -30,7 +30,7 @@ signal reset_requested()
 @onready var ally_role_option: OptionButton = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/AllyRoleOption
 @onready var place_ally_soldier_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/PlaceAllySoldierButton
 @onready var place_ally_btr_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow/PlaceAllyBtrButton
-@onready var place_ally_bmp_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow/PlaceAllyBmpButton
+@onready var place_ally_tank_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow/PlaceAllyTankButton
 @onready var mode_mine_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ObstaclesRow/ModeMineButton
 @onready var mode_wire_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ObstaclesRow/ModeWireButton
 @onready var enemy_header_label: Label = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemyHeaderLabel
@@ -84,7 +84,7 @@ func _ready() -> void:
 	mode_select_button.pressed.connect(_on_mode_select_pressed)
 	place_ally_soldier_button.pressed.connect(_on_place_ally_soldier_pressed)
 	place_ally_btr_button.pressed.connect(_on_place_ally_btr_pressed)
-	place_ally_bmp_button.pressed.connect(_on_place_ally_bmp_pressed)
+	place_ally_tank_button.pressed.connect(_on_place_ally_tank_pressed)
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
 	place_enemy_soldier_button.pressed.connect(_on_place_enemy_soldier_pressed)
@@ -258,7 +258,7 @@ func _apply_modern_button_styles() -> void:
 		ally_role_option,
 		place_ally_soldier_button,
 		place_ally_btr_button,
-		place_ally_bmp_button,
+		place_ally_tank_button,
 		mode_mine_button,
 		mode_wire_button,
 		enemy_role_option,
@@ -327,7 +327,7 @@ func _sync_placement_buttons(tool: DeploymentRules.PlacementTool) -> void:
 	mode_select_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.SELECT)
 	place_ally_soldier_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER)
 	place_ally_btr_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_BTR)
-	place_ally_bmp_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_BMP)
+	place_ally_tank_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_TANK)
 	mode_mine_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_MINE)
 	mode_wire_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_BARBED_WIRE)
 	place_enemy_soldier_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER)
@@ -338,6 +338,7 @@ func _sync_placement_buttons(tool: DeploymentRules.PlacementTool) -> void:
 
 func _refresh_deployment_limits() -> void:
 	var counts: Dictionary = DeploymentRules.get_counts(_battle_state)
+	var ally_s: int = int(counts["ally_soldiers"])
 	var ally_v: int = int(counts["ally_vehicles"])
 	var enemy_s: int = int(counts["enemy_soldiers"])
 	var enemy_v: int = int(counts["enemy_vehicles"])
@@ -345,11 +346,43 @@ func _refresh_deployment_limits() -> void:
 	var max_mines: int = int(counts["max_mines"])
 	var wires: int = int(counts["wires"])
 
-	ally_header_label.text = "СОЮЗНИКИ (бойцы %d · техника %d/%d)" % [int(counts["ally_soldiers"]), ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	ally_header_label.text = "СОЮЗНИКИ (бойцы %d/%d · техника %d/%d)" % [
+		ally_s,
+		DeploymentRules.MAX_ALLY_SOLDIERS,
+		ally_v,
+		DeploymentRules.MAX_ALLY_VEHICLES,
+	]
 	place_ally_btr_button.text = "БТР (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
-	place_ally_bmp_button.text = "БМП (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	place_ally_tank_button.text = "Танк (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
 	place_ally_btr_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
-	place_ally_bmp_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
+	place_ally_tank_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
+
+	# Refresh per-role limits (1 each for unique roles, 2 for RIFLEMAN; max 9 total)
+	var role_counts: Dictionary[int, int] = DeploymentRules.get_ally_role_counts(_battle_state)
+	var first_available_idx: int = -1
+	for idx: int in range(ally_role_option.item_count):
+		var role_id: int = ally_role_option.get_item_id(idx)
+		var role_enum: TacticalTypes.SoldierRole = role_id as TacticalTypes.SoldierRole
+		var cur_r: int = role_counts.get(role_id, 0)
+		var max_r: int = DeploymentRules.get_ally_role_limit(role_enum)
+		var role_title: String = _format_ally_dropdown_role(role_enum)
+		ally_role_option.set_item_text(idx, "%s (%d/%d)" % [role_title, cur_r, max_r])
+		var is_full: bool = (cur_r >= max_r) or (ally_s >= DeploymentRules.MAX_ALLY_SOLDIERS)
+		ally_role_option.set_item_disabled(idx, is_full)
+		if not is_full and first_available_idx == -1:
+			first_available_idx = idx
+
+	# Auto-advance selected ally role to next free role if current one just filled up
+	var sel_idx: int = ally_role_option.selected
+	if sel_idx >= 0 and sel_idx < ally_role_option.item_count and ally_role_option.is_item_disabled(sel_idx):
+		if first_available_idx != -1:
+			ally_role_option.select(first_available_idx)
+			if _active_placement_tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER:
+				var next_role: TacticalTypes.SoldierRole = ally_role_option.get_selected_id() as TacticalTypes.SoldierRole
+				minimap_view.set_placement_tool(_active_placement_tool, next_role)
+				placement_tool_changed.emit(_active_placement_tool, next_role)
+
+	place_ally_soldier_button.disabled = (ally_s >= DeploymentRules.MAX_ALLY_SOLDIERS) or (first_available_idx == -1)
 
 	mode_mine_button.text = "Мина (%d/%d)" % [mines, max_mines]
 	mode_wire_button.text = "Проволока (%d/%d)" % [wires, DeploymentRules.MAX_BARBED_WIRES]
@@ -371,6 +404,26 @@ func _refresh_deployment_limits() -> void:
 	place_enemy_bmp_button.disabled = enemy_veh_full
 
 
+func _format_ally_dropdown_role(role: TacticalTypes.SoldierRole) -> String:
+	match role:
+		TacticalTypes.SoldierRole.SQUAD_LEADER:
+			return "Командир отделения"
+		TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			return "Наводчик-оператор"
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC:
+			return "Механик-водитель"
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			return "Старший стрелок"
+		TacticalTypes.SoldierRole.SNIPER:
+			return "Снайпер"
+		TacticalTypes.SoldierRole.GRENADIER:
+			return "Гранатомётчик"
+		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
+			return "Пом. гранатомётчика"
+		_:
+			return "Стрелок"
+
+
 func _get_selected_role_for_tool(tool: DeploymentRules.PlacementTool) -> TacticalTypes.SoldierRole:
 	if tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER and ally_role_option != null:
 		return ally_role_option.get_selected_id() as TacticalTypes.SoldierRole
@@ -385,8 +438,8 @@ func _format_tool_short_name(tool: DeploymentRules.PlacementTool) -> String:
 			return "Боец (Наши)"
 		DeploymentRules.PlacementTool.PLACE_ALLY_BTR:
 			return "БТР (Наши)"
-		DeploymentRules.PlacementTool.PLACE_ALLY_BMP:
-			return "БМП (Наши)"
+		DeploymentRules.PlacementTool.PLACE_ALLY_TANK:
+			return "Танк (Наши)"
 		DeploymentRules.PlacementTool.PLACE_MINE:
 			return "Мина"
 		DeploymentRules.PlacementTool.PLACE_BARBED_WIRE:
@@ -781,8 +834,8 @@ func _on_place_ally_btr_pressed() -> void:
 	_close_dropdowns()
 
 
-func _on_place_ally_bmp_pressed() -> void:
-	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_BMP)
+func _on_place_ally_tank_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_TANK)
 	_close_dropdowns()
 
 
