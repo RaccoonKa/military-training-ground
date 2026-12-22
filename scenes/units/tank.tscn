@@ -1,0 +1,100 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hull"]
+albedo_color = Color(0.32, 0.24, 0.22, 1)
+roughness = 0.84
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dark"]
+albedo_color = Color(0.14, 0.14, 0.14, 1)
+roughness = 0.92
+
+[sub_resource type="BoxMesh" id="BoxMesh_hull"]
+material = SubResource("StandardMaterial3D_hull")
+size = Vector3(3.5, 1.15, 7.1)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_turret"]
+material = SubResource("StandardMaterial3D_hull")
+top_radius = 1.15
+bottom_radius = 1.45
+height = 0.72
+radial_segments = 14
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_barrel"]
+material = SubResource("StandardMaterial3D_dark")
+top_radius = 0.11
+bottom_radius = 0.14
+height = 4.6
+radial_segments = 10
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_bore"]
+material = SubResource("StandardMaterial3D_hull")
+top_radius = 0.19
+bottom_radius = 0.19
+height = 0.85
+radial_segments = 10
+
+[sub_resource type="BoxMesh" id="BoxMesh_track"]
+material = SubResource("StandardMaterial3D_dark")
+size = Vector3(0.72, 0.92, 6.9)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_hit"]
+size = Vector3(4.2, 2.8, 7.8)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_sel"]
+shading_mode = 0
+albedo_color = Color(1, 0.95, 0.4, 1)
+
+[sub_resource type="TorusMesh" id="TorusMesh_sel"]
+material = SubResource("StandardMaterial3D_sel")
+inner_radius = 0.94
+outer_radius = 1.0
+rings = 32
+ring_segments = 8
+
+[node name="Tank" type="Node3D"]
+script = ExtResource("1_view")
+model_fit_axis = 2
+model_target_size = 7.4
+
+[node name="VisualRoot" type="Node3D" parent="."]
+
+[node name="HullMesh" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.98, 0)
+mesh = SubResource("BoxMesh_hull")
+
+[node name="Turret" type="Node3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.88, -0.15)
+
+[node name="TurretMesh" type="MeshInstance3D" parent="VisualRoot/Turret"]
+mesh = SubResource("CylinderMesh_turret")
+
+[node name="BarrelMesh" type="MeshInstance3D" parent="VisualRoot/Turret"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.04, -3.1)
+mesh = SubResource("CylinderMesh_barrel")
+
+[node name="BoreEvacuatorMesh" type="MeshInstance3D" parent="VisualRoot/Turret"]
+transform = Transform3D(1, 0, 0, 0, 0, 1, 0, -1, 0, 0, 0.04, -2.7)
+mesh = SubResource("CylinderMesh_bore")
+
+[node name="LeftTrack" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.78, 0.46, 0)
+mesh = SubResource("BoxMesh_track")
+
+[node name="RightTrack" type="MeshInstance3D" parent="VisualRoot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.78, 0.46, 0)
+mesh = SubResource("BoxMesh_track")
+
+[node name="HitArea" type="Area3D" parent="."]
+collision_layer = 2
+collision_mask = 0
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="HitArea"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.4, 0)
+shape = SubResource("BoxShape3D_hit")
+
+[node name="SelectionRing" type="MeshInstance3D" parent="."]
+transform = Transform3D(2.8, 0, 0, 0, 1, 0, 0, 0, 4.7, 0, 0.08, 0)
+visible = false
+mesh = SubResource("TorusMesh_sel")

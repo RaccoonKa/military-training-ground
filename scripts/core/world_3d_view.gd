@@ -13,9 +13,12 @@ const HIT_FLASH_LIFETIME: float = 0.11
 const SCENE_SOLDIER: PackedScene = preload("res://scenes/units/soldier.tscn")
 const SCENE_BTR: PackedScene = preload("res://scenes/units/btr.tscn")
 const SCENE_BMP: PackedScene = preload("res://scenes/units/bmp.tscn")
+const SCENE_TANK: PackedScene = preload("res://scenes/units/tank.tscn")
 const SCENE_TRENCH: PackedScene = preload("res://scenes/props/trench.tscn")
 const SCENE_BARBED_WIRE: PackedScene = preload("res://scenes/props/barbed_wire.tscn")
 const SCENE_MINE: PackedScene = preload("res://scenes/props/mine.tscn")
+
+signal placement_feedback(message: String)
 
 @onready var terrain_field: TerrainField3D = $TerrainField
 @onready var ground_collision: CollisionShape3D = $Ground/GroundCollision
@@ -27,12 +30,12 @@ const SCENE_MINE: PackedScene = preload("res://scenes/props/mine.tscn")
 
 var show_undetected: bool = false
 var interaction_mode: MinimapView.InteractionMode = MinimapView.InteractionMode.SELECT
+var placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
+var placement_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
 var _entity_views: Dictionary[int, TacticalEntityView3D] = {}
-var _placed_mine_index: int = 1
-var _placed_wire_index: int = 1
 var _tracers_root: Node3D = null
 var _active_tracers: Array[Dictionary] = []
 var _tracer_rng: RandomNumberGenerator = RandomNumberGenerator.new()
@@ -112,6 +115,29 @@ func set_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 	if interaction_mode == mode:
 		return
 	interaction_mode = mode
+	match mode:
+		MinimapView.InteractionMode.PLACE_MINE:
+			placement_tool = DeploymentRules.PlacementTool.PLACE_MINE
+		MinimapView.InteractionMode.PLACE_BARBED_WIRE:
+			placement_tool = DeploymentRules.PlacementTool.PLACE_BARBED_WIRE
+		_:
+			placement_tool = DeploymentRules.PlacementTool.SELECT
+	_refresh_all_entity_views()
+
+
+func set_placement_tool(
+	tool: DeploymentRules.PlacementTool,
+	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+) -> void:
+	placement_tool = tool
+	placement_role = role
+	match tool:
+		DeploymentRules.PlacementTool.PLACE_MINE:
+			interaction_mode = MinimapView.InteractionMode.PLACE_MINE
+		DeploymentRules.PlacementTool.PLACE_BARBED_WIRE:
+			interaction_mode = MinimapView.InteractionMode.PLACE_BARBED_WIRE
+		_:
+			interaction_mode = MinimapView.InteractionMode.SELECT
 	_refresh_all_entity_views()
 
 
@@ -140,7 +166,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _handle_left_click(screen_pos: Vector2) -> void:
-	if interaction_mode == MinimapView.InteractionMode.SELECT:
+	if placement_tool == DeploymentRules.PlacementTool.SELECT:
 		var hit_id: int = _raycast_entity_id(screen_pos)
 		if hit_id != BattleState.NO_SELECTION:
 			_battle_state.select_entity(hit_id)
@@ -157,31 +183,24 @@ func _handle_left_click(screen_pos: Vector2) -> void:
 	var hit_point: Vector3 = ground_hit["position"] as Vector3
 	var map_size: Vector2 = _get_map_size_xz()
 	var world_pos: Vector2 = Vector2(hit_point.x, hit_point.z).clamp(Vector2.ZERO, map_size)
-
-	var entity: TacticalEntityData = TacticalEntityData.new()
-	entity.faction = TacticalTypes.Faction.ALLY
-	entity.soldier_role = TacticalTypes.SoldierRole.NONE
-	entity.control_mode = TacticalTypes.ControlMode.MANUAL
-	entity.position_xz = world_pos
-	entity.is_detected = true
-	entity.is_active = true
-
-	if interaction_mode == MinimapView.InteractionMode.PLACE_MINE:
-		entity.entity_type = TacticalTypes.EntityType.MINE
-		entity.effect_radius = MinimapView.MINE_EFFECT_RADIUS
-		entity.display_name = "Мина 3D (уст. %d)" % _placed_mine_index
-		_placed_mine_index += 1
-	elif interaction_mode == MinimapView.InteractionMode.PLACE_BARBED_WIRE:
-		entity.entity_type = TacticalTypes.EntityType.BARBED_WIRE
-		entity.effect_radius = MinimapView.BARBED_WIRE_EFFECT_RADIUS
-		entity.display_name = "Проволока 3D (уст. %d)" % _placed_wire_index
-		_placed_wire_index += 1
-
-	_battle_state.add_entity(entity)
+	var is_ai_vs_ai: bool = (
+		_simulation != null
+		and _simulation.simulation_mode == TacticalSimulation.SimulationMode.AI_VS_AI
+	)
+	var result: Dictionary = DeploymentRules.try_place_entity(
+		_battle_state,
+		placement_tool,
+		world_pos,
+		placement_role,
+		is_ai_vs_ai
+	)
+	var msg: String = String(result["message"])
+	if not msg.is_empty():
+		placement_feedback.emit(msg)
 
 
 func _handle_right_click(screen_pos: Vector2) -> void:
-	if interaction_mode != MinimapView.InteractionMode.SELECT:
+	if placement_tool != DeploymentRules.PlacementTool.SELECT:
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
@@ -479,6 +498,8 @@ func _get_prefab_for_type(entity_type: TacticalTypes.EntityType) -> PackedScene:
 			return SCENE_BTR
 		TacticalTypes.EntityType.VEHICLE_BMP:
 			return SCENE_BMP
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return SCENE_TANK
 		TacticalTypes.EntityType.TRENCH:
 			return SCENE_TRENCH
 		TacticalTypes.EntityType.BARBED_WIRE:
@@ -499,11 +520,7 @@ func _should_show_effect_radii() -> bool:
 func _is_commandable_ally(entity: TacticalEntityData) -> bool:
 	if entity.faction != TacticalTypes.Faction.ALLY:
 		return false
-	return (
-		entity.entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
-	)
+	return entity.entity_type == TacticalTypes.EntityType.SOLDIER or DeploymentRules.is_vehicle_type(entity.entity_type)
 
 
 func _get_map_size_xz() -> Vector2:
@@ -596,6 +613,7 @@ func _on_shot_fired(
 		kind_enum == WeaponProfiles.WeaponKind.RPG
 		or kind_enum == WeaponProfiles.WeaponKind.AUTOCANNON_BTR
 		or kind_enum == WeaponProfiles.WeaponKind.AUTOCANNON_BMP
+		or kind_enum == WeaponProfiles.WeaponKind.TANK_CANNON
 	)
 
 	_spawn_tracer_beam(from_3d, to_3d, color, 0.11 if is_heavy else 0.06, TRACER_LIFETIME)

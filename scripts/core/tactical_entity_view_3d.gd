@@ -229,7 +229,7 @@ func apply_data(
 			_apply_soldier_fallback_visuals(entity)
 		elif entity.entity_type == TacticalTypes.EntityType.MINE:
 			_apply_mine_fallback_visuals(entity)
-		elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		elif DeploymentRules.is_vehicle_type(entity.entity_type):
 			_apply_vehicle_fallback_visuals(entity)
 
 
@@ -589,11 +589,7 @@ func _find_named_node3d_recursive(node: Node, pattern_lower: String, exact_match
 
 
 func _is_movable_unit(entity: TacticalEntityData) -> bool:
-	return (
-		entity.entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
-	)
+	return entity.entity_type == TacticalTypes.EntityType.SOLDIER or DeploymentRules.is_vehicle_type(entity.entity_type)
 
 
 static func get_role_color_for(role: TacticalTypes.SoldierRole, faction: TacticalTypes.Faction) -> Color:
