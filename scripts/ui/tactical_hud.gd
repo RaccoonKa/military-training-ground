@@ -7,9 +7,11 @@ const MAX_EVENT_LOG_LINES: int = 2
 const DEFAULT_EVENT_LOG_TEXT: String = "Симуляция на паузе · Space — старт"
 
 signal interaction_mode_changed(mode: MinimapView.InteractionMode)
+signal placement_tool_changed(tool: DeploymentRules.PlacementTool, role: TacticalTypes.SoldierRole)
 signal show_undetected_changed(enabled: bool)
 signal show_ai_paths_changed(enabled: bool)
 signal scenario_selected(scenario_index: int)
+signal auto_deploy_requested()
 signal reset_requested()
 
 @onready var sim_toggle_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimToggleButton
@@ -18,13 +20,25 @@ signal reset_requested()
 @onready var sim_mode_option: OptionButton = $RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox/SimModeOption
 
 @onready var engineering_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/EngineeringMenuButton
+@onready var auto_deploy_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/AutoDeployButton
 @onready var view_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/ViewMenuButton
 @onready var squad_drawer_button: Button = $RootMargin/OverlayRoot/TopBarRow/SquadTogglePill/SquadDrawerButton
 
 @onready var engineering_dropdown: PanelContainer = $RootMargin/OverlayRoot/EngineeringDropdown
 @onready var mode_select_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeSelectButton
-@onready var mode_mine_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeMineButton
-@onready var mode_wire_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeWireButton
+@onready var ally_header_label: Label = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyHeaderLabel
+@onready var ally_role_option: OptionButton = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/AllyRoleOption
+@onready var place_ally_soldier_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/PlaceAllySoldierButton
+@onready var place_ally_btr_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow/PlaceAllyBtrButton
+@onready var place_ally_bmp_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyVehicleRow/PlaceAllyBmpButton
+@onready var mode_mine_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ObstaclesRow/ModeMineButton
+@onready var mode_wire_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ObstaclesRow/ModeWireButton
+@onready var enemy_header_label: Label = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemyHeaderLabel
+@onready var enemy_role_option: OptionButton = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemySoldierRow/EnemyRoleOption
+@onready var place_enemy_soldier_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemySoldierRow/PlaceEnemySoldierButton
+@onready var place_enemy_tank_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemyVehicleRow/PlaceEnemyTankButton
+@onready var place_enemy_btr_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemyVehicleRow/PlaceEnemyBtrButton
+@onready var place_enemy_bmp_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/EnemyVehicleRow/PlaceEnemyBmpButton
 
 @onready var view_dropdown: PanelContainer = $RootMargin/OverlayRoot/ViewDropdown
 @onready var show_undetected_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowUndetectedCheck
@@ -41,6 +55,7 @@ signal reset_requested()
 @onready var card_details_label: Label = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardDetailsLabel
 @onready var control_mode_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/ControlModeButton
 @onready var clear_destination_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/ClearDestinationButton
+@onready var delete_entity_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/DeleteEntityButton
 
 @onready var radar_dock: VBoxContainer = $RootMargin/OverlayRoot/RadarDock
 @onready var minimap_toggle_button: Button = $RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox/MinimapToggleButton
@@ -52,6 +67,7 @@ var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
 var _is_minimap_expanded: bool = false
 var _event_log_lines: PackedStringArray = PackedStringArray()
+var _active_placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
 
 
 func _ready() -> void:
@@ -61,12 +77,23 @@ func _ready() -> void:
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
 	sim_mode_option.item_selected.connect(_on_sim_mode_option_selected)
 	engineering_menu_button.pressed.connect(_on_engineering_menu_pressed)
+	auto_deploy_button.pressed.connect(_on_auto_deploy_pressed)
 	view_menu_button.pressed.connect(_on_view_menu_pressed)
 	squad_drawer_button.pressed.connect(_on_squad_drawer_pressed)
 
 	mode_select_button.pressed.connect(_on_mode_select_pressed)
+	place_ally_soldier_button.pressed.connect(_on_place_ally_soldier_pressed)
+	place_ally_btr_button.pressed.connect(_on_place_ally_btr_pressed)
+	place_ally_bmp_button.pressed.connect(_on_place_ally_bmp_pressed)
 	mode_mine_button.pressed.connect(_on_mode_mine_pressed)
 	mode_wire_button.pressed.connect(_on_mode_wire_pressed)
+	place_enemy_soldier_button.pressed.connect(_on_place_enemy_soldier_pressed)
+	place_enemy_tank_button.pressed.connect(_on_place_enemy_tank_pressed)
+	place_enemy_btr_button.pressed.connect(_on_place_enemy_btr_pressed)
+	place_enemy_bmp_button.pressed.connect(_on_place_enemy_bmp_pressed)
+	ally_role_option.item_selected.connect(_on_ally_role_changed)
+	enemy_role_option.item_selected.connect(_on_enemy_role_changed)
+
 	show_undetected_check.toggled.connect(_on_show_undetected_toggled)
 	show_ai_paths_check.toggled.connect(_on_show_ai_paths_toggled)
 	combat_enabled_check.toggled.connect(_on_combat_enabled_toggled)
@@ -75,15 +102,18 @@ func _ready() -> void:
 	scenario_option.item_selected.connect(_on_scenario_option_selected)
 
 	minimap_toggle_button.pressed.connect(_on_minimap_toggle_pressed)
+	minimap_view.placement_feedback.connect(show_status_message)
 	squad_unit_list.item_selected.connect(_on_squad_item_selected)
 	close_card_button.pressed.connect(_on_close_card_pressed)
 	control_mode_button.pressed.connect(_on_control_mode_button_pressed)
 	clear_destination_button.pressed.connect(_on_clear_destination_button_pressed)
+	delete_entity_button.pressed.connect(_on_delete_entity_button_pressed)
 
 	_apply_minimap_size()
-	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
+	set_placement_tool(DeploymentRules.PlacementTool.SELECT)
 	_update_sim_toggle_button()
 	_sync_sim_mode_option()
+	_refresh_deployment_limits()
 	clear_event_log()
 	_refresh_selected_card()
 
@@ -122,6 +152,7 @@ func bind_battle_state(state: BattleState) -> void:
 		_battle_state.scenario_loaded.connect(_on_scenario_loaded)
 
 	_refresh_squad_list()
+	_refresh_deployment_limits()
 	_refresh_selected_card()
 
 
@@ -171,6 +202,35 @@ func clear_event_log() -> void:
 		event_log_label.text = DEFAULT_EVENT_LOG_TEXT
 
 
+func show_status_message(message: String) -> void:
+	if message.is_empty():
+		return
+	_on_simulation_event_logged(message)
+
+
+func set_placement_tool(tool: DeploymentRules.PlacementTool) -> void:
+	_active_placement_tool = tool
+	var role: TacticalTypes.SoldierRole = _get_selected_role_for_tool(tool)
+	_sync_placement_buttons(tool)
+	minimap_view.set_placement_tool(tool, role)
+	placement_tool_changed.emit(tool, role)
+
+	match tool:
+		DeploymentRules.PlacementTool.PLACE_MINE:
+			interaction_mode_changed.emit(MinimapView.InteractionMode.PLACE_MINE)
+		DeploymentRules.PlacementTool.PLACE_BARBED_WIRE:
+			interaction_mode_changed.emit(MinimapView.InteractionMode.PLACE_BARBED_WIRE)
+		_:
+			interaction_mode_changed.emit(MinimapView.InteractionMode.SELECT)
+
+	engineering_menu_button.text = "Расстановка: %s ▾" % _format_tool_short_name(tool)
+
+
+func set_selected_scenario_index(index: int) -> void:
+	if scenario_option != null and index >= 0 and index < scenario_option.item_count:
+		scenario_option.select(index)
+
+
 func set_minimap_expanded(expanded: bool) -> void:
 	if _is_minimap_expanded == expanded:
 		return
@@ -191,16 +251,27 @@ func _apply_modern_button_styles() -> void:
 		sim_reset_button,
 		sim_mode_option,
 		engineering_menu_button,
+		auto_deploy_button,
 		view_menu_button,
 		squad_drawer_button,
 		mode_select_button,
+		ally_role_option,
+		place_ally_soldier_button,
+		place_ally_btr_button,
+		place_ally_bmp_button,
 		mode_mine_button,
 		mode_wire_button,
+		enemy_role_option,
+		place_enemy_soldier_button,
+		place_enemy_tank_button,
+		place_enemy_btr_button,
+		place_enemy_bmp_button,
 		scenario_option,
 		minimap_toggle_button,
 		close_card_button,
 		control_mode_button,
 		clear_destination_button,
+		delete_entity_button,
 	]
 	for btn: Button in standard_buttons:
 		btn.add_theme_stylebox_override("normal", btn_normal)
@@ -252,20 +323,84 @@ func _update_sim_toggle_button() -> void:
 	sim_toggle_button.add_theme_stylebox_override("pressed", _make_button_box(accent_hover, accent_border))
 
 
-func _apply_interaction_mode(mode: MinimapView.InteractionMode) -> void:
-	mode_select_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.SELECT)
-	mode_mine_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.PLACE_MINE)
-	mode_wire_button.set_pressed_no_signal(mode == MinimapView.InteractionMode.PLACE_BARBED_WIRE)
-	minimap_view.set_interaction_mode(mode)
-	interaction_mode_changed.emit(mode)
+func _sync_placement_buttons(tool: DeploymentRules.PlacementTool) -> void:
+	mode_select_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.SELECT)
+	place_ally_soldier_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER)
+	place_ally_btr_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_BTR)
+	place_ally_bmp_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ALLY_BMP)
+	mode_mine_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_MINE)
+	mode_wire_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_BARBED_WIRE)
+	place_enemy_soldier_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER)
+	place_enemy_tank_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ENEMY_TANK)
+	place_enemy_btr_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ENEMY_BTR)
+	place_enemy_bmp_button.set_pressed_no_signal(tool == DeploymentRules.PlacementTool.PLACE_ENEMY_BMP)
 
-	match mode:
-		MinimapView.InteractionMode.SELECT:
-			engineering_menu_button.text = "Инженерные: Выбор ▾"
-		MinimapView.InteractionMode.PLACE_MINE:
-			engineering_menu_button.text = "Инженерные: Мина ▾"
-		MinimapView.InteractionMode.PLACE_BARBED_WIRE:
-			engineering_menu_button.text = "Инженерные: Проволока ▾"
+
+func _refresh_deployment_limits() -> void:
+	var counts: Dictionary = DeploymentRules.get_counts(_battle_state)
+	var ally_v: int = int(counts["ally_vehicles"])
+	var enemy_s: int = int(counts["enemy_soldiers"])
+	var enemy_v: int = int(counts["enemy_vehicles"])
+	var mines: int = int(counts["mines"])
+	var max_mines: int = int(counts["max_mines"])
+	var wires: int = int(counts["wires"])
+
+	ally_header_label.text = "СОЮЗНИКИ (бойцы %d · техника %d/%d)" % [int(counts["ally_soldiers"]), ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	place_ally_btr_button.text = "БТР (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	place_ally_bmp_button.text = "БМП (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	place_ally_btr_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
+	place_ally_bmp_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
+
+	mode_mine_button.text = "Мина (%d/%d)" % [mines, max_mines]
+	mode_wire_button.text = "Проволока (%d/%d)" % [wires, DeploymentRules.MAX_BARBED_WIRES]
+	mode_mine_button.disabled = mines >= max_mines
+	mode_wire_button.disabled = wires >= DeploymentRules.MAX_BARBED_WIRES
+
+	enemy_header_label.text = "ПРОТИВНИК (бойцы %d/%d · техника %d/%d)" % [
+		enemy_s,
+		DeploymentRules.MAX_ENEMY_SOLDIERS,
+		enemy_v,
+		DeploymentRules.MAX_ENEMY_VEHICLES,
+	]
+	place_enemy_soldier_button.text = "+ Враг (%d/%d)" % [enemy_s, DeploymentRules.MAX_ENEMY_SOLDIERS]
+	place_enemy_soldier_button.disabled = enemy_s >= DeploymentRules.MAX_ENEMY_SOLDIERS
+
+	var enemy_veh_full: bool = enemy_v >= DeploymentRules.MAX_ENEMY_VEHICLES
+	place_enemy_tank_button.disabled = enemy_veh_full
+	place_enemy_btr_button.disabled = enemy_veh_full
+	place_enemy_bmp_button.disabled = enemy_veh_full
+
+
+func _get_selected_role_for_tool(tool: DeploymentRules.PlacementTool) -> TacticalTypes.SoldierRole:
+	if tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER and ally_role_option != null:
+		return ally_role_option.get_selected_id() as TacticalTypes.SoldierRole
+	if tool == DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER and enemy_role_option != null:
+		return enemy_role_option.get_selected_id() as TacticalTypes.SoldierRole
+	return TacticalTypes.SoldierRole.RIFLEMAN
+
+
+func _format_tool_short_name(tool: DeploymentRules.PlacementTool) -> String:
+	match tool:
+		DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER:
+			return "Боец (Наши)"
+		DeploymentRules.PlacementTool.PLACE_ALLY_BTR:
+			return "БТР (Наши)"
+		DeploymentRules.PlacementTool.PLACE_ALLY_BMP:
+			return "БМП (Наши)"
+		DeploymentRules.PlacementTool.PLACE_MINE:
+			return "Мина"
+		DeploymentRules.PlacementTool.PLACE_BARBED_WIRE:
+			return "Проволока"
+		DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER:
+			return "Боец (Враг)"
+		DeploymentRules.PlacementTool.PLACE_ENEMY_TANK:
+			return "Танк (Враг)"
+		DeploymentRules.PlacementTool.PLACE_ENEMY_BTR:
+			return "БТР (Враг)"
+		DeploymentRules.PlacementTool.PLACE_ENEMY_BMP:
+			return "БМП (Враг)"
+		_:
+			return "Выбор"
 
 
 func _close_dropdowns() -> void:
@@ -328,6 +463,7 @@ func _refresh_selected_card() -> void:
 		card_details_label.text = "Объект не выбран."
 		control_mode_button.visible = false
 		clear_destination_button.visible = false
+		delete_entity_button.visible = false
 		return
 
 	var entity: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
@@ -336,6 +472,7 @@ func _refresh_selected_card() -> void:
 		card_details_label.text = "Объект не найден."
 		control_mode_button.visible = false
 		clear_destination_button.visible = false
+		delete_entity_button.visible = false
 		return
 
 	card_panel.visible = true
@@ -389,6 +526,7 @@ func _refresh_selected_card() -> void:
 		control_mode_button.text = "Режим: %s" % _format_control_mode(entity.control_mode)
 
 	clear_destination_button.visible = can_command and entity.has_destination
+	delete_entity_button.visible = entity.entity_type != TacticalTypes.EntityType.TRENCH
 
 
 func _append_tactical_ai_details(lines: PackedStringArray, entity: TacticalEntityData) -> void:
@@ -404,7 +542,7 @@ func _append_tactical_ai_details(lines: PackedStringArray, entity: TacticalEntit
 					lines.append("Цель наблюдения: %s" % target_entity.display_name)
 		elif entity.faction == TacticalTypes.Faction.ENEMY and (entity.is_detected or minimap_view.show_undetected):
 			lines.append("Фланг группы: %s" % _simulation.get_enemy_active_flank())
-	elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+	elif DeploymentRules.is_vehicle_type(entity.entity_type):
 		if entity.is_active:
 			var v_target_id: int = _simulation.get_vehicle_priority_target(entity.id)
 			if v_target_id >= 0:
@@ -422,11 +560,7 @@ func _get_ai_state_text(entity: TacticalEntityData) -> String:
 
 
 func _is_unit_type(entity_type: TacticalTypes.EntityType) -> bool:
-	return (
-		entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
-	)
+	return entity_type == TacticalTypes.EntityType.SOLDIER or DeploymentRules.is_vehicle_type(entity_type)
 
 
 func _is_commandable_ally(entity: TacticalEntityData) -> bool:
@@ -447,6 +581,8 @@ func _get_short_tag(entity: TacticalEntityData) -> String:
 		return "БТР"
 	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
 		return "БМП"
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK:
+		return "ТАНК"
 	match entity.soldier_role:
 		TacticalTypes.SoldierRole.SQUAD_LEADER:
 			return "К"
@@ -492,6 +628,8 @@ func _format_entity_type(entity_type: TacticalTypes.EntityType) -> String:
 			return "БТР"
 		TacticalTypes.EntityType.VEHICLE_BMP:
 			return "БМП"
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return "Танк"
 		TacticalTypes.EntityType.TRENCH:
 			return "Окоп"
 		TacticalTypes.EntityType.BARBED_WIRE:
@@ -629,18 +767,80 @@ func _on_simulation_event_logged(message: String) -> void:
 
 
 func _on_mode_select_pressed() -> void:
-	_apply_interaction_mode(MinimapView.InteractionMode.SELECT)
+	set_placement_tool(DeploymentRules.PlacementTool.SELECT)
+	_close_dropdowns()
+
+
+func _on_place_ally_soldier_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER)
+	_close_dropdowns()
+
+
+func _on_place_ally_btr_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_BTR)
+	_close_dropdowns()
+
+
+func _on_place_ally_bmp_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_BMP)
 	_close_dropdowns()
 
 
 func _on_mode_mine_pressed() -> void:
-	_apply_interaction_mode(MinimapView.InteractionMode.PLACE_MINE)
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_MINE)
 	_close_dropdowns()
 
 
 func _on_mode_wire_pressed() -> void:
-	_apply_interaction_mode(MinimapView.InteractionMode.PLACE_BARBED_WIRE)
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_BARBED_WIRE)
 	_close_dropdowns()
+
+
+func _on_place_enemy_soldier_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER)
+	_close_dropdowns()
+
+
+func _on_place_enemy_tank_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ENEMY_TANK)
+	_close_dropdowns()
+
+
+func _on_place_enemy_btr_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ENEMY_BTR)
+	_close_dropdowns()
+
+
+func _on_place_enemy_bmp_pressed() -> void:
+	set_placement_tool(DeploymentRules.PlacementTool.PLACE_ENEMY_BMP)
+	_close_dropdowns()
+
+
+func _on_ally_role_changed(_index: int) -> void:
+	if _active_placement_tool == DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER:
+		set_placement_tool(DeploymentRules.PlacementTool.PLACE_ALLY_SOLDIER)
+
+
+func _on_enemy_role_changed(_index: int) -> void:
+	if _active_placement_tool == DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER:
+		set_placement_tool(DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER)
+
+
+func _on_auto_deploy_pressed() -> void:
+	_close_dropdowns()
+	set_placement_tool(DeploymentRules.PlacementTool.SELECT)
+	auto_deploy_requested.emit()
+
+
+func _on_delete_entity_button_pressed() -> void:
+	if _battle_state == null or _battle_state.selected_entity_id == BattleState.NO_SELECTION:
+		return
+	var entity: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
+	if entity == null or entity.entity_type == TacticalTypes.EntityType.TRENCH:
+		return
+	var removed_name: String = entity.display_name
+	_battle_state.remove_entity(entity.id)
+	show_status_message("Удалено: %s" % removed_name)
 
 
 func _on_show_undetected_toggled(toggled_on: bool) -> void:
@@ -711,11 +911,13 @@ func _on_clear_destination_button_pressed() -> void:
 
 func _on_entity_changed(_entity: TacticalEntityData) -> void:
 	_refresh_squad_list()
+	_refresh_deployment_limits()
 	_refresh_selected_card()
 
 
 func _on_entity_removed(_entity_id: int) -> void:
 	_refresh_squad_list()
+	_refresh_deployment_limits()
 	_refresh_selected_card()
 
 
@@ -727,4 +929,5 @@ func _on_selection_changed(_selected_id: int) -> void:
 func _on_scenario_loaded() -> void:
 	_sync_sim_mode_option()
 	_refresh_squad_list()
+	_refresh_deployment_limits()
 	_refresh_selected_card()

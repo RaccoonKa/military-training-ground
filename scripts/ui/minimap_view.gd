@@ -45,14 +45,16 @@ const COLOR_AI_PATH_VEHICLE: Color = Color(0.56, 0.98, 0.68, 0.78)
 const COLOR_DETONATION_ZONE_FILL: Color = Color(0.96, 0.36, 0.22, 0.16)
 const COLOR_DETONATION_ZONE_BORDER: Color = Color(0.98, 0.46, 0.28, 0.65)
 
+signal placement_feedback(message: String)
+
 var interaction_mode: InteractionMode = InteractionMode.SELECT
+var placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
+var placement_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
 var show_undetected: bool = false
 var show_ai_paths: bool = false
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
-var _placed_mine_index: int = 1
-var _placed_wire_index: int = 1
 var _sweep_angle: float = -PI * 0.5
 var _active_tracers: Array[Dictionary] = []
 
@@ -97,6 +99,28 @@ func bind_simulation(simulation: TacticalSimulation) -> void:
 
 func set_interaction_mode(mode: InteractionMode) -> void:
 	interaction_mode = mode
+	match mode:
+		InteractionMode.PLACE_MINE:
+			placement_tool = DeploymentRules.PlacementTool.PLACE_MINE
+		InteractionMode.PLACE_BARBED_WIRE:
+			placement_tool = DeploymentRules.PlacementTool.PLACE_BARBED_WIRE
+		_:
+			placement_tool = DeploymentRules.PlacementTool.SELECT
+
+
+func set_placement_tool(
+	tool: DeploymentRules.PlacementTool,
+	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+) -> void:
+	placement_tool = tool
+	placement_role = role
+	match tool:
+		DeploymentRules.PlacementTool.PLACE_MINE:
+			interaction_mode = InteractionMode.PLACE_MINE
+		DeploymentRules.PlacementTool.PLACE_BARBED_WIRE:
+			interaction_mode = InteractionMode.PLACE_BARBED_WIRE
+		_:
+			interaction_mode = InteractionMode.SELECT
 
 
 func set_show_undetected(enabled: bool) -> void:
@@ -116,7 +140,7 @@ func set_show_ai_paths(enabled: bool) -> void:
 func get_debug_path_for_entity(entity: TacticalEntityData) -> PackedVector2Array:
 	if _simulation == null or entity == null or not entity.is_active:
 		return PackedVector2Array()
-	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+	if DeploymentRules.is_vehicle_type(entity.entity_type):
 		return _simulation.get_vehicle_path(entity.id)
 	if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 		if entity.faction == TacticalTypes.Faction.ENEMY:
@@ -230,7 +254,7 @@ func _draw() -> void:
 		for entity: TacticalEntityData in entities:
 			if not _is_entity_visible(entity):
 				continue
-			if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+			if DeploymentRules.is_vehicle_type(entity.entity_type):
 				_draw_vehicle(entity)
 			elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
 				_draw_soldier(entity)
@@ -379,14 +403,19 @@ func _draw_destination(entity: TacticalEntityData) -> void:
 func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var half_size: Vector2 = Vector2(15.0, 9.5)
+	var is_tank: bool = entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK
+	var half_size: Vector2 = Vector2(18.0, 10.5) if is_tank else Vector2(15.0, 9.5)
 	var rect: Rect2 = Rect2(center - half_size, half_size * 2.0)
 
 	draw_rect(rect, Color(color.r, color.g, color.b, 0.28), true)
-	draw_rect(rect, color, false, 1.8)
+	draw_rect(rect, color, false, 2.0 if is_tank else 1.8)
 
-	var label_text: String = "БТР" if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR else "БМП"
-	_draw_centered_text(center, label_text, 10, COLOR_LABEL_LIGHT)
+	var label_text: String = "БТР"
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		label_text = "БМП"
+	elif is_tank:
+		label_text = "ТАНК"
+	_draw_centered_text(center, label_text, 9 if is_tank else 10, COLOR_LABEL_LIGHT)
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 10.0)
@@ -416,7 +445,7 @@ func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_mete
 			continue
 
 		var line_color: Color = COLOR_AI_PATH_ALLY
-		if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		if DeploymentRules.is_vehicle_type(entity.entity_type):
 			line_color = COLOR_AI_PATH_VEHICLE
 		elif entity.faction == TacticalTypes.Faction.ENEMY:
 			line_color = COLOR_AI_PATH_ENEMY
@@ -519,8 +548,8 @@ func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
 func _draw_selection_frame(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var half_extent: Vector2 = Vector2(12.0, 12.0)
-	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
-		half_extent = Vector2(19.0, 14.0)
+	if DeploymentRules.is_vehicle_type(entity.entity_type):
+		half_extent = Vector2(22.0, 15.0) if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK else Vector2(19.0, 14.0)
 	elif entity.entity_type == TacticalTypes.EntityType.TRENCH:
 		half_extent = Vector2(44.0, 12.0)
 
@@ -562,7 +591,7 @@ func _draw_centered_text(center: Vector2, text: String, font_size: int, color: C
 
 
 func _handle_left_click(click_pos: Vector2) -> void:
-	if interaction_mode == InteractionMode.SELECT:
+	if placement_tool == DeploymentRules.PlacementTool.SELECT:
 		var closest_id: int = _find_closest_entity_id(click_pos)
 		if closest_id != BattleState.NO_SELECTION:
 			_battle_state.select_entity(closest_id)
@@ -576,31 +605,24 @@ func _handle_left_click(click_pos: Vector2) -> void:
 
 	var map_size: Vector2 = _get_map_size_xz()
 	var world_pos: Vector2 = local_to_world_xz(click_pos).clamp(Vector2.ZERO, map_size)
-
-	var entity: TacticalEntityData = TacticalEntityData.new()
-	entity.faction = TacticalTypes.Faction.ALLY
-	entity.soldier_role = TacticalTypes.SoldierRole.NONE
-	entity.control_mode = TacticalTypes.ControlMode.MANUAL
-	entity.position_xz = world_pos
-	entity.is_detected = true
-	entity.is_active = true
-
-	if interaction_mode == InteractionMode.PLACE_MINE:
-		entity.entity_type = TacticalTypes.EntityType.MINE
-		entity.effect_radius = MINE_EFFECT_RADIUS
-		entity.display_name = "Мина (уст. %d)" % _placed_mine_index
-		_placed_mine_index += 1
-	elif interaction_mode == InteractionMode.PLACE_BARBED_WIRE:
-		entity.entity_type = TacticalTypes.EntityType.BARBED_WIRE
-		entity.effect_radius = BARBED_WIRE_EFFECT_RADIUS
-		entity.display_name = "Колючая проволока (уст. %d)" % _placed_wire_index
-		_placed_wire_index += 1
-
-	_battle_state.add_entity(entity)
+	var is_ai_vs_ai: bool = (
+		_simulation != null
+		and _simulation.simulation_mode == TacticalSimulation.SimulationMode.AI_VS_AI
+	)
+	var result: Dictionary = DeploymentRules.try_place_entity(
+		_battle_state,
+		placement_tool,
+		world_pos,
+		placement_role,
+		is_ai_vs_ai
+	)
+	var msg: String = String(result["message"])
+	if not msg.is_empty():
+		placement_feedback.emit(msg)
 
 
 func _handle_right_click(click_pos: Vector2) -> void:
-	if interaction_mode != InteractionMode.SELECT:
+	if placement_tool != DeploymentRules.PlacementTool.SELECT:
 		return
 
 	var map_rect: Rect2 = get_map_rect()
@@ -641,11 +663,7 @@ func _is_entity_visible(entity: TacticalEntityData) -> bool:
 func _is_commandable_ally(entity: TacticalEntityData) -> bool:
 	if entity.faction != TacticalTypes.Faction.ALLY:
 		return false
-	return (
-		entity.entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
-	)
+	return entity.entity_type == TacticalTypes.EntityType.SOLDIER or DeploymentRules.is_vehicle_type(entity.entity_type)
 
 
 func _get_unit_color(entity: TacticalEntityData) -> Color:
