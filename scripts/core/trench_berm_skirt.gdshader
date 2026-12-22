@@ -1,8 +1,8 @@
 shader_type spatial;
 render_mode diffuse_lambert, specular_disabled, cull_disabled, depth_draw_never;
 
-uniform sampler2D earth_tex : source_color, filter_linear_mipmap, repeat_enable;
-uniform sampler2D grass_tex : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D earth_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D grass_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float earth_uv_scale = 0.34;
 uniform float grass_uv_scale = 0.068;
 
