@@ -102,6 +102,10 @@ func get_hill_count() -> int:
 	return _hills.size()
 
 
+func get_trench_pos_xz() -> Vector2:
+	return _trench_pos_xz
+
+
 func sample_mesh_surface_y(x: float, z: float) -> float:
 	var count_x: int = _grid_xs.size()
 	var count_z: int = _grid_zs.size()

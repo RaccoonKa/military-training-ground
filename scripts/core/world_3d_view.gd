@@ -373,6 +373,8 @@ func _refresh_all_entity_views() -> void:
 func _rebuild_ground(map_size: Vector2, trench_pos: Vector2) -> void:
 	if terrain_field != null:
 		terrain_field.rebuild_terrain(map_size, trench_pos, ground_collision)
+	if rts_camera != null:
+		rts_camera.set_terrain_field(terrain_field)
 	_rebuild_grid_lines(map_size)
 
 
