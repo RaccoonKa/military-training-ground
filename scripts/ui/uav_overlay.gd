@@ -186,13 +186,13 @@ func _draw_bottom_telemetry(vp: Vector2, is_fp: bool, altitude_m: float, heading
 	var alt_int: int = int(round(altitude_m))
 	var text: String = ""
 	if is_fp:
-		text = "БПЛА · 1-Е ЛИЦО  |  ВЫС %d м  |  КУРС %03d°  |  ЗУМ %.1f×  |  [V] 3-е лицо" % [
+		text = "БПЛА · 1-Е ЛИЦО  |  ВЫС %d м  |  КУРС %03d°  |  ЗУМ %.1f×  |  [Shift] Быстрее  |  [V] 3-е лицо" % [
 			alt_int,
 			heading_int,
 			optical_zoom,
 		]
 	else:
-		text = "БПЛА · 3-Е ЛИЦО  |  ВЫС %d м  |  КУРС %03d°  |  [V] 1-е лицо" % [
+		text = "БПЛА · 3-Е ЛИЦО  |  ВЫС %d м  |  КУРС %03d°  |  [Shift] Быстрее  |  [V] 1-е лицо" % [
 			alt_int,
 			heading_int,
 		]

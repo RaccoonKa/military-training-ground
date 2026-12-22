@@ -95,6 +95,23 @@ func _ensure_unit_contact_shadow() -> void:
 		visual_root.add_child(_contact_shadow)
 
 
+func _stabilize_model_materials(node: Node) -> void:
+	if node is MeshInstance3D:
+		var mi: MeshInstance3D = node as MeshInstance3D
+		if mi.mesh != null:
+			for s: int in range(mi.mesh.get_surface_count()):
+				var mat: Material = mi.get_active_material(s)
+				if mat == null:
+					mat = mi.mesh.surface_get_material(s)
+				if mat is StandardMaterial3D:
+					var sm: StandardMaterial3D = mat as StandardMaterial3D
+					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					sm.roughness = maxf(sm.roughness, 0.55)
+					sm.metallic_specular = minf(sm.metallic_specular, 0.30)
+	for child: Node in node.get_children():
+		_stabilize_model_materials(child)
+
+
 func mount_model_scene(scene: PackedScene) -> bool:
 	if visual_root == null:
 		return false
@@ -134,6 +151,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 
 	_prune_extra_lod_nodes(content_node)
 	_fix_overscaled_shared_skins(content_node)
+	_stabilize_model_materials(content_node)
 	_set_fallback_children_visible(false)
 
 	var mount: Node3D = Node3D.new()

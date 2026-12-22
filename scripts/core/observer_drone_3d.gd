@@ -23,6 +23,8 @@ const BOB_FREQUENCY: float = 2.2
 @onready var model_holder: Node3D = $AttitudePivot/ModelHolder
 
 var _model_instance: Node3D = null
+var _skeleton: Skeleton3D = null
+var _destroy_bone_indices: PackedInt32Array = PackedInt32Array()
 var _anim_player: AnimationPlayer = null
 var _active_anim_name: String = ""
 var _current_pitch_deg: float = 0.0
@@ -38,6 +40,7 @@ func _process(delta: float) -> void:
 	_bob_phase = fposmod(_bob_phase + delta * BOB_FREQUENCY, TAU)
 	if attitude_pivot != null:
 		attitude_pivot.position.y = sin(_bob_phase) * BOB_AMPLITUDE
+	_hide_destroyed_bones()
 
 
 func set_flight_attitude(
@@ -102,7 +105,9 @@ func _mount_drone_model() -> void:
 	_model_instance.position = Vector3(0.0, -HOVER_MAIN_JOINT_Y * scale_factor, 0.0)
 
 	_configure_meshes(_model_instance)
+	_cache_destroyed_bones(_model_instance)
 	_setup_rotor_animation(_model_instance)
+	_hide_destroyed_bones()
 
 
 func _configure_meshes(node: Node) -> void:
@@ -110,8 +115,51 @@ func _configure_meshes(node: Node) -> void:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		mi.extra_cull_margin = 2.0
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		if mi.mesh != null:
+			for s: int in range(mi.mesh.get_surface_count()):
+				var mat: Material = mi.get_active_material(s)
+				if mat == null:
+					mat = mi.mesh.surface_get_material(s)
+				if mat is StandardMaterial3D:
+					var sm: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+					sm.roughness = maxf(sm.roughness, 0.48)
+					sm.metallic = minf(sm.metallic, 0.35)
+					mi.set_surface_override_material(s, sm)
 	for child: Node in node.get_children():
 		_configure_meshes(child)
+
+
+func _cache_destroyed_bones(root_node: Node) -> void:
+	_skeleton = _find_skeleton(root_node)
+	_destroy_bone_indices.clear()
+	if _skeleton == null:
+		return
+	for i: int in range(_skeleton.get_bone_count()):
+		var bname: String = _skeleton.get_bone_name(i).to_lower()
+		if "destroy" in bname:
+			_destroy_bone_indices.append(i)
+
+
+func _hide_destroyed_bones() -> void:
+	if _skeleton == null or _destroy_bone_indices.is_empty():
+		return
+	for idx: int in _destroy_bone_indices:
+		_skeleton.set_bone_pose_scale(idx, Vector3.ZERO)
+
+
+func _find_skeleton(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child: Node in node.get_children():
+		var found: Skeleton3D = _find_skeleton(child)
+		if found != null:
+			return found
+	return null
+
+
+func get_hidden_destroy_bone_count() -> int:
+	return _destroy_bone_indices.size()
 
 
 func _setup_rotor_animation(root_node: Node) -> void:
