@@ -64,6 +64,56 @@ static func distance_to_dug_channel(local_pos: Vector2) -> float:
 	return min_dist
 
 
+static func build_miter_strip_polys(half_width: float, trim_ends: float = 0.8) -> Dictionary:
+	var points: PackedVector2Array = get_centerline_points()
+	var count: int = points.size()
+	if count < 2:
+		return {"left": PackedVector2Array(), "right": PackedVector2Array()}
+
+	var trimmed: PackedVector2Array = points.duplicate()
+	if trim_ends > 0.0:
+		var start_dir: Vector2 = (trimmed[1] - trimmed[0]).normalized()
+		var end_dir: Vector2 = (trimmed[count - 2] - trimmed[count - 1]).normalized()
+		trimmed[0] = trimmed[0] + start_dir * trim_ends
+		trimmed[count - 1] = trimmed[count - 1] + end_dir * trim_ends
+
+	return {
+		"left": get_offset_polyline(trimmed, half_width),
+		"right": get_offset_polyline(trimmed, -half_width),
+	}
+
+
+static func is_point_inside_cached_strip(
+	local_pos: Vector2,
+	left_poly: PackedVector2Array,
+	right_poly: PackedVector2Array
+) -> bool:
+	var count: int = mini(left_poly.size(), right_poly.size())
+	for i: int in range(count - 1):
+		var l0: Vector2 = left_poly[i]
+		var l1: Vector2 = left_poly[i + 1]
+		var r0: Vector2 = right_poly[i]
+		var r1: Vector2 = right_poly[i + 1]
+		if Geometry2D.point_is_inside_triangle(local_pos, l0, l1, r1):
+			return true
+		if Geometry2D.point_is_inside_triangle(local_pos, l0, r1, r0):
+			return true
+	return false
+
+
+static func is_point_inside_miter_strip(
+	local_pos: Vector2,
+	half_width: float,
+	trim_ends: float = 0.8
+) -> bool:
+	var polys: Dictionary = build_miter_strip_polys(half_width, trim_ends)
+	return is_point_inside_cached_strip(
+		local_pos,
+		polys["left"] as PackedVector2Array,
+		polys["right"] as PackedVector2Array
+	)
+
+
 static func get_offset_polyline(points: PackedVector2Array, left_offset: float) -> PackedVector2Array:
 	var count: int = points.size()
 	var result: PackedVector2Array = PackedVector2Array()

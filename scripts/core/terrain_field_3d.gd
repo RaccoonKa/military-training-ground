@@ -8,10 +8,12 @@ const TEX_MOUNTAIN: Texture2D = preload("res://assets/textures/mountain_rock.png
 const VALLEY_CELLS: int = 104
 const MOUNTAIN_MARGIN: float = 95.0
 const MOUNTAIN_EDGE_CELLS: int = 18
+const TRENCH_FINE_STEP: float = 0.85
 const TRENCH_FLATTEN_INNER: float = 5.5
 const TRENCH_FLATTEN_OUTER: float = 16.0
-const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + 0.38
-const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.45
+const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + TrenchGeometry.BERM_TOP_WIDTH * 0.78
+const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.65
+const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.55
 
 var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
 var _trench_pos_xz: Vector2 = Vector2(130.0, 190.0)
@@ -148,16 +150,25 @@ func _compute_mountain_elevation(x: float, z: float) -> float:
 	return envelope * outer_taper * (24.0 + ridge * 68.0)
 
 
-func _build_axis_samples(axis_length: float) -> PackedFloat32Array:
+func _build_axis_samples(axis_length: float, fine_min: float, fine_max: float) -> PackedFloat32Array:
 	var coords: PackedFloat32Array = PackedFloat32Array()
 	# Outer negative mountain margin
 	for i: int in range(MOUNTAIN_EDGE_CELLS):
 		var t: float = float(i) / float(MOUNTAIN_EDGE_CELLS)
 		coords.append(-MOUNTAIN_MARGIN + t * MOUNTAIN_MARGIN)
-	# Fine playable valley grid (0 .. axis_length)
-	for i: int in range(VALLEY_CELLS + 1):
-		var t: float = float(i) / float(VALLEY_CELLS)
-		coords.append(t * axis_length)
+
+	# Playable valley with high-resolution band around the dug-in zigzag trench
+	var clamped_min: float = clampf(fine_min, 0.0, axis_length)
+	var clamped_max: float = clampf(fine_max, clamped_min, axis_length)
+	var coarse_step: float = axis_length / float(VALLEY_CELLS)
+	var cursor: float = 0.0
+	while cursor < axis_length - 0.001:
+		coords.append(cursor)
+		var in_fine_band: bool = cursor >= clamped_min - coarse_step and cursor <= clamped_max
+		var step: float = TRENCH_FINE_STEP if in_fine_band else coarse_step
+		cursor = minf(cursor + step, axis_length)
+	coords.append(axis_length)
+
 	# Outer positive mountain margin
 	for i: int in range(1, MOUNTAIN_EDGE_CELLS + 1):
 		var t: float = float(i) / float(MOUNTAIN_EDGE_CELLS)
@@ -169,8 +180,8 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var xs: PackedFloat32Array = _build_axis_samples(_map_size_xz.x)
-	var zs: PackedFloat32Array = _build_axis_samples(_map_size_xz.y)
+	var xs: PackedFloat32Array = _build_axis_samples(_map_size_xz.x, _trench_pos_xz.x - 56.0, _trench_pos_xz.x + 60.0)
+	var zs: PackedFloat32Array = _build_axis_samples(_map_size_xz.y, _trench_pos_xz.y - 12.0, _trench_pos_xz.y + 14.0)
 	var count_x: int = xs.size()
 	var count_z: int = zs.size()
 
@@ -179,15 +190,27 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	verts.resize(count_x * count_z)
 	colors.resize(count_x * count_z)
 
+	var strip_polys: Dictionary = TrenchGeometry.build_miter_strip_polys(TRENCH_DEPRESS_HALF_WIDTH, 0.8)
+	var strip_left: PackedVector2Array = strip_polys["left"] as PackedVector2Array
+	var strip_right: PackedVector2Array = strip_polys["right"] as PackedVector2Array
+
 	for iz: int in range(count_z):
 		var z: float = zs[iz]
+		var in_z_band: bool = absf(z - _trench_pos_xz.y) <= 13.0
 		for ix: int in range(count_x):
 			var x: float = xs[ix]
 			var idx: int = iz * count_x + ix
 			var local_trench: Vector2 = Vector2(x, z) - _trench_pos_xz
-			var dist_dug: float = TrenchGeometry.distance_to_dug_channel(local_trench)
+			var dist_dug: float = 1e9
+			var inside_trench_cut: bool = false
+			if in_z_band and local_trench.x >= -56.0 and local_trench.x <= 60.0:
+				dist_dug = TrenchGeometry.distance_to_dug_channel(local_trench)
+				inside_trench_cut = (
+					dist_dug < TRENCH_DEPRESS_RADIUS
+					or TrenchGeometry.is_point_inside_cached_strip(local_trench, strip_left, strip_right)
+				)
 			var y: float = get_terrain_height(x, z)
-			if dist_dug < TRENCH_DEPRESS_RADIUS:
+			if inside_trench_cut:
 				y = TRENCH_DEPRESS_Y
 			verts[idx] = Vector3(x, y, z)
 			colors[idx] = _compute_terrain_vertex_color(x, y, z, dist_dug)
