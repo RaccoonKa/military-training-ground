@@ -24,16 +24,16 @@ content_margin_left = 12.0
 content_margin_top = 10.0
 content_margin_right = 12.0
 content_margin_bottom = 10.0
-bg_color = Color(0.04, 0.07, 0.06, 0.92)
+bg_color = Color(0.055, 0.065, 0.062, 0.94)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
 border_width_bottom = 1
-border_color = Color(0.26, 0.54, 0.41, 0.88)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
+border_color = Color(0.28, 0.35, 0.32, 0.78)
+corner_radius_top_left = 6
+corner_radius_top_right = 6
+corner_radius_bottom_right = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_toast"]
 content_margin_left = 14.0
@@ -169,53 +169,53 @@ text = "Отделение (0) ▾"
 
 [node name="EngineeringDropdown" type="PanelContainer" parent="RootMargin/OverlayRoot"]
 visible = false
-custom_minimum_size = Vector2(340, 0)
+custom_minimum_size = Vector2(312, 0)
 layout_mode = 0
 offset_left = 185.0
 offset_top = 48.0
-offset_right = 530.0
-offset_bottom = 458.0
+offset_right = 497.0
+offset_bottom = 360.0
 mouse_filter = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
 
 [node name="EngVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown"]
 layout_mode = 2
-theme_override_constants/separation = 7
+theme_override_constants/separation = 6
 
 [node name="EngHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
-theme_override_font_sizes/font_size = 12
-text = "УПРАВЛЕНИЕ И БЫСТРАЯ РАССТАНОВКА"
+theme_override_colors/font_color = Color(0.62, 0.68, 0.65, 0.85)
+theme_override_font_sizes/font_size = 11
+text = "РЕЖИМ"
 
-[node name="ModeSelectButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+[node name="ModeActionRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ModeSelectButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeActionRow"]
+layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
 button_pressed = true
-alignment = 0
-text = "Выбор и приказы (ЛКМ / ПКМ)"
+tooltip_text = "ЛКМ — выбрать объект, ПКМ — задать цель движения"
+text = "Выбор"
 
-[node name="AutoDeployButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+[node name="AutoDeployButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeActionRow"]
 layout_mode = 2
+size_flags_horizontal = 3
 focus_mode = 0
-tooltip_text = "Равные отряды и по 1 случайной технике каждой стороне (Наши: БТР/Танк · Враг: БМП/БТР/Танк)"
-text = "⚡ Авторасстановка (равные силы)"
-
-[node name="AutoDeployHintLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.64, 0.78, 0.71, 0.88)
-theme_override_font_sizes/font_size = 11
-text = "Поровну бойцов + по 1 случайной технике обеим сторонам"
+tooltip_text = "Равные отряды и по 1 случайной технике обеим сторонам"
+text = "Авторасстановка"
 
 [node name="SepAlly" type="HSeparator" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 
 [node name="AllyHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.80, 0.98, 1)
-theme_override_font_sizes/font_size = 12
-text = "СОЮЗНИКИ (бойцы 0/9 · техника 0/1)"
+theme_override_colors/font_color = Color(0.62, 0.68, 0.65, 0.85)
+theme_override_font_sizes/font_size = 11
+text = "СОЮЗНИКИ · 0/9 · ТЕХНИКА 0/1"
 
 [node name="AllySoldierRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
@@ -273,8 +273,8 @@ layout_mode = 2
 
 [node name="ObstaclesHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.95, 0.78, 0.36, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.62, 0.68, 0.65, 0.85)
+theme_override_font_sizes/font_size = 11
 text = "ЗАГРАЖДЕНИЯ"
 
 [node name="ObstaclesRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
@@ -300,9 +300,9 @@ layout_mode = 2
 
 [node name="EnemyHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.44, 0.42, 1)
-theme_override_font_sizes/font_size = 12
-text = "ПРОТИВНИК (бойцы 0/15 · техника 0/2)"
+theme_override_colors/font_color = Color(0.62, 0.68, 0.65, 0.85)
+theme_override_font_sizes/font_size = 11
+text = "ПРОТИВНИК · 0/15 · ТЕХНИКА 0/2"
 
 [node name="EnemySoldierRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2

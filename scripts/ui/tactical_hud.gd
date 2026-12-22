@@ -24,8 +24,8 @@ signal reset_requested()
 @onready var squad_drawer_button: Button = $RootMargin/OverlayRoot/TopBarRow/SquadTogglePill/SquadDrawerButton
 
 @onready var engineering_dropdown: PanelContainer = $RootMargin/OverlayRoot/EngineeringDropdown
-@onready var mode_select_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeSelectButton
-@onready var auto_deploy_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AutoDeployButton
+@onready var mode_select_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeActionRow/ModeSelectButton
+@onready var auto_deploy_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeActionRow/AutoDeployButton
 @onready var ally_header_label: Label = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyHeaderLabel
 @onready var ally_role_option: OptionButton = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/AllyRoleOption
 @onready var place_ally_soldier_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/PlaceAllySoldierButton
@@ -243,9 +243,10 @@ func is_minimap_expanded() -> bool:
 
 
 func _apply_modern_button_styles() -> void:
-	var btn_normal: StyleBoxFlat = _make_button_box(Color(0.10, 0.16, 0.14, 0.92), Color(0.24, 0.44, 0.35, 0.75))
-	var btn_hover: StyleBoxFlat = _make_button_box(Color(0.15, 0.25, 0.21, 0.96), Color(0.32, 0.66, 0.50, 0.95))
-	var btn_pressed: StyleBoxFlat = _make_button_box(Color(0.16, 0.42, 0.32, 0.98), Color(0.38, 0.84, 0.64, 1.0))
+	var btn_normal: StyleBoxFlat = _make_button_box(Color(0.09, 0.11, 0.105, 0.92), Color(0.24, 0.30, 0.28, 0.72))
+	var btn_hover: StyleBoxFlat = _make_button_box(Color(0.14, 0.17, 0.16, 0.96), Color(0.38, 0.48, 0.44, 0.90))
+	var btn_pressed: StyleBoxFlat = _make_button_box(Color(0.16, 0.27, 0.23, 0.98), Color(0.42, 0.68, 0.56, 0.95))
+	var btn_disabled: StyleBoxFlat = _make_button_box(Color(0.06, 0.075, 0.07, 0.55), Color(0.16, 0.20, 0.19, 0.40))
 
 	var standard_buttons: Array[Button] = [
 		sim_reset_button,
@@ -277,16 +278,14 @@ func _apply_modern_button_styles() -> void:
 		btn.add_theme_stylebox_override("normal", btn_normal)
 		btn.add_theme_stylebox_override("hover", btn_hover)
 		btn.add_theme_stylebox_override("pressed", btn_pressed)
+		btn.add_theme_stylebox_override("disabled", btn_disabled)
+		btn.add_theme_color_override("font_color", Color(0.88, 0.91, 0.89, 1.0))
+		btn.add_theme_color_override("font_hover_color", Color(0.96, 0.98, 0.97, 1.0))
+		btn.add_theme_color_override("font_pressed_color", Color(0.96, 0.99, 0.97, 1.0))
+		btn.add_theme_color_override("font_disabled_color", Color(0.48, 0.52, 0.50, 0.65))
 
-	var list_bg: StyleBoxFlat = _make_button_box(Color(0.03, 0.055, 0.048, 0.88), Color(0.18, 0.34, 0.27, 0.65))
+	var list_bg: StyleBoxFlat = _make_button_box(Color(0.04, 0.052, 0.048, 0.88), Color(0.20, 0.26, 0.24, 0.65))
 	squad_unit_list.add_theme_stylebox_override("panel", list_bg)
-
-	# Highlight AutoDeployButton inside the deployment menu as a clean primary action
-	var auto_normal: StyleBoxFlat = _make_button_box(Color(0.13, 0.34, 0.26, 0.96), Color(0.34, 0.78, 0.58, 0.95))
-	var auto_hover: StyleBoxFlat = _make_button_box(Color(0.18, 0.46, 0.35, 0.98), Color(0.46, 0.92, 0.70, 1.0))
-	auto_deploy_button.add_theme_stylebox_override("normal", auto_normal)
-	auto_deploy_button.add_theme_stylebox_override("hover", auto_hover)
-	auto_deploy_button.add_theme_stylebox_override("pressed", auto_hover)
 
 
 func _make_button_box(bg: Color, border: Color) -> StyleBoxFlat:
@@ -354,14 +353,14 @@ func _refresh_deployment_limits() -> void:
 	var max_mines: int = int(counts["max_mines"])
 	var wires: int = int(counts["wires"])
 
-	ally_header_label.text = "СОЮЗНИКИ (бойцы %d/%d · техника %d/%d)" % [
+	ally_header_label.text = "СОЮЗНИКИ · %d/%d · ТЕХНИКА %d/%d" % [
 		ally_s,
 		DeploymentRules.MAX_ALLY_SOLDIERS,
 		ally_v,
 		DeploymentRules.MAX_ALLY_VEHICLES,
 	]
-	place_ally_btr_button.text = "БТР (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
-	place_ally_tank_button.text = "Танк (%d/%d)" % [ally_v, DeploymentRules.MAX_ALLY_VEHICLES]
+	place_ally_btr_button.text = "БТР"
+	place_ally_tank_button.text = "Танк"
 	place_ally_btr_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
 	place_ally_tank_button.disabled = ally_v >= DeploymentRules.MAX_ALLY_VEHICLES
 
@@ -397,13 +396,13 @@ func _refresh_deployment_limits() -> void:
 	mode_mine_button.disabled = mines >= max_mines
 	mode_wire_button.disabled = wires >= DeploymentRules.MAX_BARBED_WIRES
 
-	enemy_header_label.text = "ПРОТИВНИК (бойцы %d/%d · техника %d/%d)" % [
+	enemy_header_label.text = "ПРОТИВНИК · %d/%d · ТЕХНИКА %d/%d" % [
 		enemy_s,
 		DeploymentRules.MAX_ENEMY_SOLDIERS,
 		enemy_v,
 		DeploymentRules.MAX_ENEMY_VEHICLES,
 	]
-	place_enemy_soldier_button.text = "+ Враг (%d/%d)" % [enemy_s, DeploymentRules.MAX_ENEMY_SOLDIERS]
+	place_enemy_soldier_button.text = "+ Враг"
 	place_enemy_soldier_button.disabled = enemy_s >= DeploymentRules.MAX_ENEMY_SOLDIERS
 
 	var enemy_veh_full: bool = enemy_v >= DeploymentRules.MAX_ENEMY_VEHICLES
