@@ -12,15 +12,15 @@ const TEX_RUIN_RUBBLE: Texture2D = preload("res://assets/textures/ruin_concrete_
 const TEX_TRENCH_LOGS: Texture2D = preload("res://assets/textures/trench_logs.png")
 
 const RANDOM_SEED: int = 421945
-const PINE_COUNT: int = 260
-const BIRCH_COUNT: int = 115
-const BUSH_COUNT: int = 280
-const SHRUB_COUNT: int = 200
-const GRASS_TUFT_COUNT: int = 420
+const PINE_COUNT: int = 340
+const BIRCH_COUNT: int = 165
+const BUSH_COUNT: int = 290
+const SHRUB_COUNT: int = 210
+const GRASS_TUFT_COUNT: int = 440
 const BOULDER_COUNT: int = 75
 const PEBBLE_COUNT: int = 240
-const STUMP_COUNT: int = 46
-const FALLEN_LOG_COUNT: int = 26
+const STUMP_COUNT: int = 48
+const FALLEN_LOG_COUNT: int = 28
 
 var _total_prop_instances: int = 0
 var _ruin_count: int = 0
@@ -142,33 +142,45 @@ func _build_ruined_buildings(
 
 	var specs: Array[Dictionary] = [
 		{
-			"pos": Vector2(map_size.x * 0.24, map_size.y * 0.44),
+			"pos": Vector2(map_size.x * 0.34, map_size.y * 0.45),
+			"size": Vector2(14.0, 9.5),
+			"yaw": 0.22,
+			"style": 3, # 2-story ruined brick residential/admin building
+		},
+		{
+			"pos": Vector2(map_size.x * 0.74, map_size.y * 0.39),
+			"size": Vector2(13.5, 9.2),
+			"yaw": -0.36,
+			"style": 3, # 2-story ruined brick house on right-mid flank
+		},
+		{
+			"pos": Vector2(map_size.x * 0.63, map_size.y * 0.24),
+			"size": Vector2(10.5, 9.0),
+			"yaw": -0.58,
+			"style": 4, # 2-story ruined command/observation building
+		},
+		{
+			"pos": Vector2(map_size.x * 0.21, map_size.y * 0.41),
 			"size": Vector2(11.5, 8.5),
-			"yaw": 0.28,
-			"style": 0, # Ruined farmhouse with window cutouts & collapsed roof beams
+			"yaw": 0.35,
+			"style": 0, # 1-story ruined farmhouse with windows & beams
 		},
 		{
-			"pos": Vector2(map_size.x * 0.77, map_size.y * 0.41),
-			"size": Vector2(13.0, 9.0),
-			"yaw": -0.40,
-			"style": 1, # Breached depot / warehouse
-		},
-		{
-			"pos": Vector2(map_size.x * 0.31, map_size.y * 0.25),
-			"size": Vector2(12.0, 8.0),
+			"pos": Vector2(map_size.x * 0.30, map_size.y * 0.25),
+			"size": Vector2(12.2, 8.2),
 			"yaw": 0.14,
-			"style": 1, # Northern ruined barn
+			"style": 1, # 1-story breached depot / warehouse
 		},
 		{
-			"pos": Vector2(map_size.x * 0.73, map_size.y * 0.25),
-			"size": Vector2(8.8, 7.4),
-			"yaw": -0.68,
-			"style": 2, # Ruined outpost / checkpoint
+			"pos": Vector2(map_size.x * 0.81, map_size.y * 0.56),
+			"size": Vector2(9.2, 7.6),
+			"yaw": -0.64,
+			"style": 2, # Compact ruined brick outpost
 		},
 		{
-			"pos": Vector2(map_size.x * 0.19, map_size.y * 0.62),
-			"size": Vector2(8.2, 6.6),
-			"yaw": 0.52,
+			"pos": Vector2(map_size.x * 0.19, map_size.y * 0.61),
+			"size": Vector2(8.4, 6.8),
+			"yaw": 0.48,
 			"style": 2, # Flanking broken stone/brick shed
 		},
 	]
@@ -316,6 +328,69 @@ func _append_ruined_building_geometry(
 		_append_rubble_mound(st_rubble, xform, Vector3(0.2, 0.18, -0.5), Vector3(4.0, 1.25, 3.2), 0.2)
 		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.1, 0.05, hd * 0.45), Vector3(2.6, 0.85, 2.4), 0.7)
 		_append_rubble_mound(st_rubble, xform, Vector3(0.8, 0.08, hd + 1.4), Vector3(3.1, 0.78, 2.2), -0.5)
+
+	elif style == 3:
+		# Style 3: Ruined 2-story brick house (ground floor + broken 2nd-floor slab + upper windows)
+		var f2_y: float = 3.45
+		# Ground floor walls with windows & front entrance gap
+		_append_wall_with_window(st_brick, xform, Vector3(-hw * 0.5, 0.0, -hd), hw, f2_y, wt, 1.4, 1.1, 2.5, false)
+		_append_wall_with_window(st_brick, xform, Vector3(hw * 0.5, 0.0, -hd), hw, f2_y, wt, 1.4, 1.1, 2.5, false)
+		_append_wall_with_window(st_brick, xform, Vector3(-hw, 0.0, 0.0), b_size.y, f2_y, wt, 1.5, 1.1, 2.5, true)
+		_append_box_xform(st_brick, xform, Vector3(hw, f2_y * 0.5, -hd * 0.45), Vector3(wt, f2_y, hd * 1.1))
+		_append_box_xform(st_brick, xform, Vector3(hw, 1.25, hd * 0.55), Vector3(wt, 2.5, hd * 0.90))
+		_append_box_xform(st_brick, xform, Vector3(-hw * 0.55, f2_y * 0.5, hd), Vector3(hw * 0.90, f2_y, wt))
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.65, 1.15, hd), Vector3(hw * 0.70, 2.3, wt))
+
+		# Partial concrete 2nd-floor slab (left & rear half intact, right-front collapsed!)
+		_append_box_xform(st_rubble, xform, Vector3(-hw * 0.34, f2_y, -hd * 0.12), Vector3(b_size.x * 0.64, 0.32, b_size.y * 0.86))
+		_append_box_xform(st_rubble, xform, Vector3(hw * 0.38, f2_y, -hd * 0.42), Vector3(b_size.x * 0.38, 0.30, b_size.y * 0.48))
+
+		# Second story walls (height 3.45m -> ~7.1m) with blown-out upper windows and jagged break
+		_append_wall_with_window(st_brick, xform, Vector3(-hw * 0.5, f2_y, -hd), hw, 3.55, wt, 1.4, 1.0, 2.5, false)
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.32, f2_y + 1.45, -hd), Vector3(hw * 0.72, 2.9, wt))
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.80, f2_y + 0.65, -hd), Vector3(hw * 0.36, 1.3, wt))
+		_append_wall_with_window(st_brick, xform, Vector3(-hw, f2_y, -hd * 0.25), hd * 1.45, 3.4, wt, 1.35, 1.0, 2.4, true)
+		_append_box_xform(st_brick, xform, Vector3(-hw, f2_y + 0.75, hd * 0.72), Vector3(wt, 1.5, hd * 0.52))
+		_append_box_xform(st_brick, xform, Vector3(-hw * 0.65, f2_y + 1.10, hd), Vector3(hw * 0.70, 2.2, wt))
+		# Broken roof parapet crown on intact 2nd-floor corner
+		_append_box_xform(st_brick, xform, Vector3(-hw * 0.62, f2_y + 3.85, -hd), Vector3(hw * 0.68, 0.75, wt))
+
+		# Collapsed slab leaning from 2nd floor down into the breached right room
+		_append_tilted_slab(st_rubble, xform, Vector3(hw * 0.34, 1.95, hd * 0.16), Vector3(4.6, 0.30, 3.8), Vector3(0.55, -0.14, -0.28))
+		_append_tilted_beam(st_wood, xform, Vector3(-hw * 0.4, f2_y + 3.1, -hd + 0.3), Vector3(-0.2, f2_y + 0.2, 1.2), 0.25)
+		_append_tilted_beam(st_wood, xform, Vector3(hw * 0.25, f2_y + 2.4, -hd + 0.3), Vector3(hw * 0.55, 0.45, hd * 0.35), 0.24)
+
+		# Rubble heaps inside breached bay and outside walls
+		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.42, 0.18, hd * 0.35), Vector3(4.2, 1.45, 3.6), 0.35)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw + 1.4, 0.08, hd * 0.25), Vector3(2.9, 0.95, 2.8), -0.4)
+		_append_rubble_mound(st_rubble, xform, Vector3(0.4, 0.12, hd + 1.3), Vector3(3.2, 0.85, 2.2), 0.5)
+
+	elif style == 4:
+		# Style 4: Ruined 2-story corner command post / watch house
+		var f2_y: float = 3.35
+		# Solid ground floor with front-left shell breach
+		_append_wall_with_window(st_brick, xform, Vector3(0.0, 0.0, -hd), b_size.x, f2_y, wt, 1.5, 1.2, 2.4, false)
+		_append_box_xform(st_brick, xform, Vector3(hw, f2_y * 0.5, 0.0), Vector3(wt, f2_y, b_size.y))
+		_append_box_xform(st_brick, xform, Vector3(-hw, f2_y * 0.5, -hd * 0.45), Vector3(wt, f2_y, hd * 1.1))
+		_append_box_xform(st_brick, xform, Vector3(-hw, 0.9, hd * 0.58), Vector3(wt, 1.8, hd * 0.78))
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.42, f2_y * 0.5, hd), Vector3(hw * 1.16, f2_y, wt))
+
+		# 2nd floor concrete deck (right-rear corner intact)
+		_append_box_xform(st_rubble, xform, Vector3(hw * 0.12, f2_y, -hd * 0.10), Vector3(b_size.x * 0.76, 0.32, b_size.y * 0.82))
+
+		# 2nd story upper watch corner (rising to ~6.9m) with observation cutouts
+		_append_wall_with_window(st_brick, xform, Vector3(hw * 0.28, f2_y, -hd), hw * 1.42, 3.35, wt, 1.6, 1.0, 2.3, false)
+		_append_wall_with_window(st_brick, xform, Vector3(hw, f2_y, -hd * 0.12), hd * 1.68, 3.25, wt, 1.5, 1.0, 2.3, true)
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.55, f2_y + 1.25, hd), Vector3(hw * 0.90, 2.5, wt))
+		_append_box_xform(st_brick, xform, Vector3(-hw * 0.65, f2_y + 0.95, -hd), Vector3(hw * 0.65, 1.9, wt))
+		_append_box_xform(st_brick, xform, Vector3(hw * 0.60, f2_y + 3.60, -hd), Vector3(hw * 0.75, 0.65, wt))
+
+		# Fallen slab & charred beams from upper floor
+		_append_tilted_slab(st_rubble, xform, Vector3(-hw * 0.38, 1.65, hd * 0.22), Vector3(3.9, 0.28, 3.5), Vector3(-0.46, 0.20, 0.34))
+		_append_tilted_beam(st_wood, xform, Vector3(hw - 0.3, f2_y + 2.9, -hd * 0.4), Vector3(-0.6, f2_y + 0.2, 0.6), 0.24)
+		_append_tilted_beam(st_wood, xform, Vector3(hw * 0.2, f2_y + 2.8, -hd + 0.3), Vector3(-hw * 0.4, 0.45, hd * 0.3), 0.22)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw * 0.45, 0.18, hd * 0.42), Vector3(3.6, 1.35, 3.2), -0.3)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.2, 0.08, hd * 0.30), Vector3(2.5, 0.85, 2.4), 0.5)
 
 	else:
 		# Style 2: Compact ruined brick checkpoint / watch house
@@ -472,21 +547,49 @@ func _generate_tree_transforms(
 	var result: Array[Transform3D] = []
 	var attempts: int = 0
 
+	# Organic mid-valley grove centers so forest copses naturally dot the battlefield, not just edges
+	var grove_centers: Array[Vector2] = [
+		Vector2(map_size.x * 0.46, map_size.y * 0.33),
+		Vector2(map_size.x * 0.56, map_size.y * 0.47),
+		Vector2(map_size.x * 0.40, map_size.y * 0.54),
+		Vector2(map_size.x * 0.62, map_size.y * 0.35),
+		Vector2(map_size.x * 0.50, map_size.y * 0.22),
+		Vector2(map_size.x * 0.29, map_size.y * 0.55),
+		Vector2(map_size.x * 0.72, map_size.y * 0.52),
+		Vector2(map_size.x * 0.48, map_size.y * 0.87),
+	]
+
 	while result.size() < target_count and attempts < target_count * 20:
 		attempts += 1
-		var pos: Vector2 = _sample_perimeter_or_flank_point(rng, map_size, 5.0, 0.72)
-		if not _is_clear(pos, world_trench, trench_clearance, blocked_points, 7.5):
+		var roll: float = rng.randf()
+		var pos: Vector2 = Vector2.ZERO
+		if roll < 0.34:
+			# Mid-valley organic copse cluster
+			var grove: Vector2 = grove_centers[rng.randi_range(0, grove_centers.size() - 1)]
+			var angle: float = rng.randf_range(0.0, TAU)
+			var dist: float = sqrt(rng.randf()) * 20.0
+			pos = (grove + Vector2(cos(angle) * dist, sin(angle) * dist)).clamp(
+				Vector2(6.0, 6.0),
+				map_size - Vector2(6.0, 6.0)
+			)
+		elif roll < 0.62:
+			# Uniform scatter across the entire valley floor and hills
+			pos = Vector2(
+				rng.randf_range(6.0, map_size.x - 6.0),
+				rng.randf_range(6.0, map_size.y - 6.0)
+			)
+		else:
+			# Perimeter & foothill woods framing the valley
+			pos = _sample_perimeter_or_flank_point(rng, map_size, 5.0, 0.90)
+
+		if not _is_clear(pos, world_trench, trench_clearance, blocked_points, 6.5):
 			continue
-		if not _is_clear_of_ruins(pos, ruin_zones, 2.5):
+		if not _is_clear_of_ruins(pos, ruin_zones, 2.4):
 			continue
-		# Keep immediate firing lane directly in front of trench semi-open for tactical readability
-		if pos.x > map_size.x * 0.30 and pos.x < map_size.x * 0.70 and pos.y > map_size.y * 0.48 and pos.y < map_size.y * 0.86:
-			if rng.randf() < 0.82:
-				continue
 
 		var ground_y: float = _sample_ground_y(terrain_field, pos)
-		var scale_xz: float = rng.randf_range(0.82, 1.44)
-		var scale_y: float = rng.randf_range(0.82, 1.50)
+		var scale_xz: float = rng.randf_range(0.80, 1.44)
+		var scale_y: float = rng.randf_range(0.80, 1.50)
 		var yaw: float = rng.randf_range(0.0, TAU)
 		var tilt_x: float = rng.randf_range(-0.045, 0.045)
 		var tilt_z: float = rng.randf_range(-0.045, 0.045)

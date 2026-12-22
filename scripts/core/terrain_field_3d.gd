@@ -146,8 +146,8 @@ func _compute_mountain_elevation(x: float, z: float) -> float:
 	var peak_variation: float = 0.55 + 0.45 * sin(x * 0.015 - z * 0.019 + 0.5)
 	var ridge: float = (r1 * r1 * 0.55 + r2 * r2 * 0.30 + r3 * 0.15) * peak_variation
 
-	var outer_taper: float = 1.0 - maxf((t - 0.84) / 0.16, 0.0) * 0.35
-	return envelope * outer_taper * (24.0 + ridge * 68.0)
+	var outer_taper: float = 1.0 - maxf((t - 0.86) / 0.14, 0.0) * 0.30
+	return envelope * outer_taper * (28.0 + ridge * 78.0)
 
 
 func _build_axis_samples(axis_length: float, fine_min: float, fine_max: float) -> PackedFloat32Array:
@@ -267,12 +267,14 @@ func _compute_terrain_vertex_color(x: float, y: float, z: float, dist_to_trench:
 	var patch: float = 0.5 + 0.5 * sin(x * 0.045) * cos(z * 0.052)
 
 	if y > 7.0:
-		var foothill: Color = Color(0.62, 0.66, 0.56, 1.0)
-		var cliff: Color = Color(0.72, 0.70, 0.66, 1.0)
-		var peak: Color = Color(0.92, 0.94, 0.96, 1.0)
-		if y < 20.0:
-			return foothill.lerp(cliff, clampf((y - 7.0) / 13.0, 0.0, 1.0))
-		return cliff.lerp(peak, clampf((y - 20.0) / 36.0, 0.0, 1.0))
+		var foothill: Color = Color(0.66, 0.70, 0.58, 1.0)
+		var cliff: Color = Color(0.76, 0.74, 0.71, 1.0)
+		var high_ridge: Color = Color(0.86, 0.88, 0.92, 1.0)
+		var ridge_tint: float = 0.5 + 0.5 * sin(x * 0.019 + z * 0.016)
+		cliff = cliff.lerp(Color(0.80, 0.75, 0.69, 1.0), ridge_tint * 0.45)
+		if y < 22.0:
+			return foothill.lerp(cliff, clampf((y - 7.0) / 15.0, 0.0, 1.0))
+		return cliff.lerp(high_ridge, clampf((y - 22.0) / 26.0, 0.0, 1.0))
 
 	var hill_tint: float = clampf(y / 5.5, 0.0, 1.0)
 	var base: Color = Color(0.74, 0.80, 0.66, 1.0).lerp(Color(0.86, 0.85, 0.72, 1.0), hill_tint * 0.60)
