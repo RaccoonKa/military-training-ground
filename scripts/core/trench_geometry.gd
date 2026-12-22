@@ -1,13 +1,24 @@
 class_name TrenchGeometry
 extends RefCounted
 
+enum TrenchPosture {
+	OUTSIDE,
+	DEEP_COVER,
+	FIRING_BAY,
+}
+
 const CHANNEL_HALF_WIDTH: float = 1.20
 const WALL_THICKNESS: float = 0.26
 const TRENCH_FLOOR_Y: float = -1.15
+const FIRING_STEP_Y: float = -0.67
 const WALL_TOP_Y: float = 0.14
-const BERM_TOP_WIDTH: float = 0.90
-const BERM_SLOPE_WIDTH: float = 1.95
+const BERM_TOP_WIDTH: float = 0.85
+const BERM_MID_WIDTH: float = 1.35
+const BERM_SLOPE_WIDTH: float = 1.85
 const MIN_MITER_DENOM: float = 0.42
+const FIRING_BAY_RADIUS: float = 1.65
+const FIRING_BAY_SNAP_RADIUS: float = 1.95
+const TRENCH_CHANNEL_COVER_RADIUS: float = CHANNEL_HALF_WIDTH + WALL_THICKNESS + 0.45
 
 
 static func get_centerline_points() -> PackedVector2Array:
@@ -144,3 +155,91 @@ static func get_offset_polyline(points: PackedVector2Array, left_offset: float) 
 				result[i] = points[i] + miter_dir * (left_offset / denom)
 
 	return result
+
+
+static func get_firing_bays() -> Array[Dictionary]:
+	var pts: PackedVector2Array = get_centerline_points()
+	var specs: Array[Dictionary] = [
+		{"seg": 2, "t": 0.28},
+		{"seg": 2, "t": 0.72},
+		{"seg": 6, "t": 0.30},
+		{"seg": 6, "t": 0.70},
+		{"seg": 8, "t": 0.50},
+		{"seg": 10, "t": 0.30},
+		{"seg": 10, "t": 0.70},
+		{"seg": 14, "t": 0.30},
+		{"seg": 14, "t": 0.70},
+	]
+	var bays: Array[Dictionary] = []
+	for i: int in range(specs.size()):
+		var seg: int = int(specs[i]["seg"])
+		var t: float = float(specs[i]["t"])
+		if seg < 0 or seg >= pts.size() - 1:
+			continue
+		var a: Vector2 = pts[seg]
+		var b: Vector2 = pts[seg + 1]
+		var seg_dir: Vector2 = (b - a).normalized()
+		var fire_dir: Vector2 = Vector2(-seg_dir.y, seg_dir.x)
+		if fire_dir.y > 0.0:
+			fire_dir = -fire_dir
+		var center_pos: Vector2 = a.lerp(b, t)
+		bays.append({
+			"index": i + 1,
+			"local_pos": center_pos,
+			"step_pos": center_pos + fire_dir * 0.42,
+			"dir": seg_dir,
+			"fire_dir": fire_dir,
+		})
+	return bays
+
+
+static func get_firing_positions_world(trench_pos_xz: Vector2) -> PackedVector2Array:
+	var bays: Array[Dictionary] = get_firing_bays()
+	var positions: PackedVector2Array = PackedVector2Array()
+	positions.resize(bays.size())
+	for i: int in range(bays.size()):
+		positions[i] = trench_pos_xz + (bays[i]["local_pos"] as Vector2)
+	return positions
+
+
+static func is_local_point_in_firing_bay(
+	local_pos: Vector2,
+	radius: float = FIRING_BAY_RADIUS
+) -> bool:
+	var r_sq: float = radius * radius
+	for bay: Dictionary in get_firing_bays():
+		var b_pos: Vector2 = bay["local_pos"] as Vector2
+		if local_pos.distance_squared_to(b_pos) <= r_sq:
+			return true
+	return false
+
+
+static func is_local_point_in_trench_channel(local_pos: Vector2) -> bool:
+	return distance_to_centerline(local_pos) <= TRENCH_CHANNEL_COVER_RADIUS
+
+
+static func get_trench_posture(
+	world_pos_xz: Vector2,
+	trench_pos_xz: Vector2
+) -> TrenchPosture:
+	var local_pos: Vector2 = world_pos_xz - trench_pos_xz
+	if is_local_point_in_firing_bay(local_pos):
+		return TrenchPosture.FIRING_BAY
+	if is_local_point_in_trench_channel(local_pos):
+		return TrenchPosture.DEEP_COVER
+	return TrenchPosture.OUTSIDE
+
+
+static func snap_world_point_to_firing_bay(
+	world_pos_xz: Vector2,
+	trench_pos_xz: Vector2,
+	snap_radius: float = FIRING_BAY_SNAP_RADIUS
+) -> Vector2:
+	var best_pos: Vector2 = world_pos_xz
+	var best_dist: float = snap_radius
+	for bay_world: Vector2 in get_firing_positions_world(trench_pos_xz):
+		var d: float = world_pos_xz.distance_to(bay_world)
+		if d <= best_dist:
+			best_dist = d
+			best_pos = bay_world
+	return best_pos

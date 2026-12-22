@@ -53,7 +53,10 @@ func rebuild_terrain(
 
 
 func get_surface_y(x: float, z: float) -> float:
-	var dist_to_trench: float = TrenchGeometry.distance_to_centerline(Vector2(x, z) - _trench_pos_xz)
+	var local_trench: Vector2 = Vector2(x, z) - _trench_pos_xz
+	if TrenchGeometry.is_local_point_in_firing_bay(local_trench, TrenchGeometry.FIRING_BAY_RADIUS):
+		return TrenchGeometry.FIRING_STEP_Y + 0.04
+	var dist_to_trench: float = TrenchGeometry.distance_to_centerline(local_trench)
 	if dist_to_trench <= TrenchGeometry.CHANNEL_HALF_WIDTH + 0.15:
 		return TrenchGeometry.TRENCH_FLOOR_Y + 0.04
 	return get_terrain_height(x, z)
@@ -350,9 +353,10 @@ func _compute_terrain_vertex_color(x: float, y: float, z: float, dist_to_trench:
 	var base: Color = Color(0.74, 0.80, 0.66, 1.0).lerp(Color(0.86, 0.85, 0.72, 1.0), hill_tint * 0.60)
 	base = base.lerp(Color(0.66, 0.72, 0.56, 1.0), patch * 0.25)
 
-	if dist_to_trench < 9.0:
-		var trench_blend: float = 1.0 - clampf(dist_to_trench / 9.0, 0.0, 1.0)
-		base = base.lerp(Color(0.64, 0.58, 0.48, 1.0), trench_blend * 0.40)
+	if dist_to_trench < 11.5:
+		var trench_blend: float = 1.0 - clampf(dist_to_trench / 11.5, 0.0, 1.0)
+		trench_blend = trench_blend * trench_blend * (3.0 - 2.0 * trench_blend)
+		base = base.lerp(Color(0.66, 0.62, 0.50, 1.0), trench_blend * 0.42)
 
 	return base
 
