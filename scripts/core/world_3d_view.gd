@@ -55,11 +55,14 @@ func _process(delta: float) -> void:
 
 	if _battle_state == null or _simulation == null:
 		return
+	var sim_running: bool = _simulation.is_running
 	for entity: TacticalEntityData in _battle_state.get_all_entities():
-		if not entity.is_active:
-			continue
 		var view: TacticalEntityView3D = _entity_views.get(entity.id, null)
 		if view == null or not is_instance_valid(view) or not view.visible:
+			continue
+		if not entity.is_active:
+			if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+				view.step_soldier_animation(delta, TacticalSimulation.AiState.IDLE, sim_running, false, false)
 			continue
 		if VehicleProfiles.is_vehicle(entity.entity_type):
 			var half_ext: Vector2 = _get_vehicle_footprint_half_extents(entity)
@@ -67,13 +70,18 @@ func _process(delta: float) -> void:
 			var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(entity.id)
 			view.set_aim_direction(aim_dir, delta)
 		elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
+			var ai_state: TacticalSimulation.AiState = _simulation.get_ai_state(entity.id)
 			var combat_target_id: int = _simulation.get_combat_target_id(entity.id)
+			var is_aiming: bool = (
+				ai_state == TacticalSimulation.AiState.ENGAGING
+				or combat_target_id != BattleState.NO_SELECTION
+			)
 			if combat_target_id != BattleState.NO_SELECTION:
-				var ai_state: TacticalSimulation.AiState = _simulation.get_ai_state(entity.id)
 				if ai_state != TacticalSimulation.AiState.MOVING and ai_state != TacticalSimulation.AiState.ADVANCE:
 					var target_entity: TacticalEntityData = _battle_state.get_entity(combat_target_id)
 					if target_entity != null and target_entity.is_active:
 						view.face_direction_xz(target_entity.position_xz - entity.position_xz)
+			view.step_soldier_animation(delta, ai_state, sim_running, true, is_aiming)
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -618,6 +626,7 @@ func _on_shot_fired(
 			attacker_view.set_aim_direction(dir_xz, -1.0)
 		else:
 			attacker_view.face_direction_xz(dir_xz)
+			attacker_view.trigger_shot_animation()
 
 	var from_y: float = _sample_surface_y(from_xz) + (2.1 if (attacker != null and VehicleProfiles.is_vehicle(attacker.entity_type)) else 1.35)
 	var to_end_xz: Vector2 = to_xz

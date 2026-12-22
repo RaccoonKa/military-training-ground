@@ -56,6 +56,7 @@ var _inactive_material: StandardMaterial3D = null
 var _has_custom_model: bool = false
 var _custom_model_mount: Node3D = null
 var _animation_player: AnimationPlayer = null
+var _soldier_animator: SoldierAnimator3D = null
 var _idle_anim_name: StringName = &""
 var _move_anim_name: StringName = &""
 var _cached_material_overrides: Dictionary[MeshInstance3D, Material] = {}
@@ -92,6 +93,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 		_custom_model_mount.queue_free()
 	_custom_model_mount = null
 	_animation_player = null
+	_soldier_animator = null
 	_idle_anim_name = &""
 	_move_anim_name = &""
 	_has_custom_model = false
@@ -135,6 +137,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 
 	_setup_optional_animation_player(mount)
 	_fit_and_ground_custom_model(mount)
+	_setup_procedural_soldier_animator(mount)
 	_cache_materials_recursive(mount)
 	_refresh_turret_node()
 	return true
@@ -343,11 +346,43 @@ func apply_data(
 			_apply_vehicle_fallback_visuals(entity)
 
 
+func get_soldier_animator() -> SoldierAnimator3D:
+	return _soldier_animator
+
+
+func trigger_shot_animation() -> void:
+	if _soldier_animator != null:
+		_soldier_animator.trigger_shot()
+
+
+func step_soldier_animation(
+	delta: float,
+	ai_state: TacticalSimulation.AiState,
+	sim_running: bool,
+	is_active: bool,
+	is_aiming: bool = false
+) -> void:
+	if _soldier_animator == null:
+		return
+	var is_moving: bool = (
+		ai_state == TacticalSimulation.AiState.MOVING
+		or ai_state == TacticalSimulation.AiState.PATROL
+		or ai_state == TacticalSimulation.AiState.ADVANCE
+	)
+	var aiming: bool = is_aiming or ai_state == TacticalSimulation.AiState.ENGAGING
+	_soldier_animator.set_dead(not is_active)
+	_soldier_animator.step(delta, is_moving, aiming, sim_running)
+
+
 func update_animation(
 	ai_state: TacticalSimulation.AiState,
 	sim_running: bool,
 	is_active: bool
 ) -> void:
+	if _soldier_animator != null:
+		_soldier_animator.set_dead(not is_active)
+		return
+
 	if _animation_player == null:
 		return
 
@@ -384,7 +419,10 @@ func _apply_custom_model_state(entity: TacticalEntityData) -> void:
 
 	if visual_root != null:
 		if entity.entity_type == TacticalTypes.EntityType.SOLDIER:
-			if entity.is_active:
+			if _soldier_animator != null:
+				visual_root.position = Vector3.ZERO
+				_soldier_animator.set_dead(not entity.is_active)
+			elif entity.is_active:
 				visual_root.position = Vector3.ZERO
 				visual_root.rotation.x = 0.0
 			else:
@@ -759,6 +797,31 @@ func _setup_optional_animation_player(root_node: Node) -> void:
 		_animation_player.play(_idle_anim_name)
 		_animation_player.advance(0.05)
 		_animation_player.pause()
+
+
+func _setup_procedural_soldier_animator(mount: Node3D) -> void:
+	_soldier_animator = null
+	# Use procedural Skeleton3D animation when a rigged character has no dedicated walk/run clip
+	if _move_anim_name != &"":
+		return
+	var skel: Skeleton3D = _find_skeleton_recursive(mount)
+	if skel == null:
+		return
+	if _animation_player != null:
+		# Disable static AnimationPlayer so it never overwrites procedural bone poses
+		_animation_player.active = false
+	_soldier_animator = SoldierAnimator3D.new()
+	_soldier_animator.setup(skel, mount, entity_id)
+
+
+func _find_skeleton_recursive(node: Node) -> Skeleton3D:
+	if node is Skeleton3D:
+		return node as Skeleton3D
+	for child: Node in node.get_children():
+		var found: Skeleton3D = _find_skeleton_recursive(child)
+		if found != null:
+			return found
+	return null
 
 
 func _extract_subnode_preserving_basis(root_node: Node3D, subnode_name: String) -> Node3D:
