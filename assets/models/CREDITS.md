@@ -16,7 +16,6 @@
 
 | Файл | Автор | Источник (URL) | Лицензия | Треугольники | Примечания |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `soldier.glb` | Sketchfab community | Sketchfab | CC | ~3 092 | Подключён в `scenes/units/soldier.tscn` (`Armature|Standing`) |
-| `t-72.glb` | Sketchfab community | Sketchfab | CC | ~2 500 (LOD0) | Подключён в `scenes/units/tank.tscn` (отдельная башня `Turret`, `LOD1`/`LOD2` скрыты) |
-| `strike_fighters_apcifv_pack.glb` | Sketchfab community | Sketchfab | CC | ~1 425 (`BTR-80A`) / ~1 298 (`BMP-2`) | Подключён в `btr.tscn` (`BTR-80A`, башня `turret_005`) и `bmp.tscn` (`BMP-2`, башня `turret_002`) |
-| `bmp_3.glb` | Sketchfab community | Sketchfab | CC | ~206 758 | Резервный высокополигональный файл (не подключён по умолчанию из-за бюджета FPS) |
+| `soldier.glb` | Sketchfab community | Sketchfab | CC | ~3 092 | Подключён в `scenes/units/soldier.tscn` (`Armature|Standing`, рост `1.85 м`) |
+| `t-72.glb` | Sketchfab community | Sketchfab | CC | ~2 500 (LOD0) | Подключён в `scenes/units/tank.tscn` (Танк Т-72Б, отдельная башня `Turret`, `LOD1`/`LOD2` скрыты) |
+| `strike_fighters_apcifv_pack.glb` | Sketchfab community | Sketchfab | CC | ~1 300–1 450 на ед. | Используется в `btr.tscn` (`BTR-80A`, `BTR-50PK`, `BTR-152`, `BRDM`) и `bmp.tscn` (`BMP-2`, `BMP-3`) |

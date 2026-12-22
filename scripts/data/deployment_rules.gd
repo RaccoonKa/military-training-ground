@@ -7,6 +7,7 @@ enum PlacementTool {
 	PLACE_BARBED_WIRE,
 	PLACE_ALLY_SOLDIER,
 	PLACE_ALLY_BTR,
+	PLACE_ALLY_BMP,
 	PLACE_ALLY_TANK,
 	PLACE_ENEMY_SOLDIER,
 	PLACE_ENEMY_BTR,
@@ -31,6 +32,94 @@ static func is_vehicle_type(entity_type: TacticalTypes.EntityType) -> bool:
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
 		or entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
+
+
+static func get_all_vehicle_variants() -> Array[Dictionary]:
+	return [
+		{"variant": "BTR-80A", "label": "БТР-80А", "short": "БТР-80", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.45},
+		{"variant": "BTR-50PK", "label": "БТР-50ПК", "short": "БТР-50", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.08},
+		{"variant": "BTR-152", "label": "БТР-152", "short": "БТР-152", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 6.83},
+		{"variant": "BRDM", "label": "БРДМ-2", "short": "БРДМ", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 5.75},
+		{"variant": "BMP-2", "label": "БМП-2", "short": "БМП-2", "type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 6.75},
+		{"variant": "BMP-3", "label": "БМП-3", "short": "БМП-3", "type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 7.14},
+		{"variant": "T-72", "label": "Танк Т-72Б", "short": "Т-72", "type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.20},
+	]
+
+
+static func get_default_variant_for_type(entity_type: TacticalTypes.EntityType) -> String:
+	match entity_type:
+		TacticalTypes.EntityType.VEHICLE_BTR:
+			return "BTR-80A"
+		TacticalTypes.EntityType.VEHICLE_BMP:
+			return "BMP-2"
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return "T-72"
+		_:
+			return ""
+
+
+static func get_vehicle_variant_info(variant: String) -> Dictionary:
+	for info: Dictionary in get_all_vehicle_variants():
+		if String(info["variant"]) == variant:
+			return info
+	return {}
+
+
+static func get_vehicle_variant_length(variant: String) -> float:
+	var info: Dictionary = get_vehicle_variant_info(variant)
+	if not info.is_empty():
+		return float(info["length"])
+	return 0.0
+
+
+static func get_vehicle_variant_label(variant: String, fallback_type: TacticalTypes.EntityType = TacticalTypes.EntityType.VEHICLE_BTR) -> String:
+	var info: Dictionary = get_vehicle_variant_info(variant)
+	if not info.is_empty():
+		return String(info["label"])
+	match fallback_type:
+		TacticalTypes.EntityType.VEHICLE_BMP:
+			return "БМП-2"
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return "Танк Т-72Б"
+		_:
+			return "БТР-80А"
+
+
+static func get_vehicle_variant_short(variant: String, entity_type: TacticalTypes.EntityType) -> String:
+	var info: Dictionary = get_vehicle_variant_info(variant)
+	if not info.is_empty():
+		return String(info["short"])
+	match entity_type:
+		TacticalTypes.EntityType.VEHICLE_BMP:
+			return "БМП-2"
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return "Т-72"
+		_:
+			return "БТР-80"
+
+
+static func get_placement_tool_for_vehicle_variant(variant: String, is_ally: bool) -> PlacementTool:
+	var info: Dictionary = get_vehicle_variant_info(variant)
+	var v_type: TacticalTypes.EntityType = (
+		info["type"] as TacticalTypes.EntityType
+		if not info.is_empty()
+		else TacticalTypes.EntityType.VEHICLE_BTR
+	)
+	if is_ally:
+		match v_type:
+			TacticalTypes.EntityType.VEHICLE_TANK:
+				return PlacementTool.PLACE_ALLY_TANK
+			TacticalTypes.EntityType.VEHICLE_BMP:
+				return PlacementTool.PLACE_ALLY_BMP
+			_:
+				return PlacementTool.PLACE_ALLY_BTR
+	match v_type:
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return PlacementTool.PLACE_ENEMY_TANK
+		TacticalTypes.EntityType.VEHICLE_BMP:
+			return PlacementTool.PLACE_ENEMY_BMP
+		_:
+			return PlacementTool.PLACE_ENEMY_BTR
 
 
 static func get_allowed_ally_roles() -> Array[TacticalTypes.SoldierRole]:
@@ -152,12 +241,12 @@ static func can_place(
 					"reason": "Роль «%s» уже занята (%d/%d)" % [_short_role_label(soldier_role), cur_role, role_limit],
 				}
 			return {"allowed": true, "reason": ""}
-		PlacementTool.PLACE_ALLY_BTR, PlacementTool.PLACE_ALLY_TANK:
+		PlacementTool.PLACE_ALLY_BTR, PlacementTool.PLACE_ALLY_BMP, PlacementTool.PLACE_ALLY_TANK:
 			var cur_av: int = int(counts["ally_vehicles"])
 			if cur_av >= MAX_ALLY_VEHICLES:
 				return {
 					"allowed": false,
-					"reason": "Лимит техники союзников: максимум %d (БТР или Танк)" % MAX_ALLY_VEHICLES,
+					"reason": "Лимит техники союзников: максимум %d ед." % MAX_ALLY_VEHICLES,
 				}
 			return {"allowed": true, "reason": ""}
 		PlacementTool.PLACE_ENEMY_SOLDIER:
@@ -207,7 +296,8 @@ static func try_place_entity(
 	tool: PlacementTool,
 	world_pos_xz: Vector2,
 	soldier_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN,
-	ai_vs_ai_mode: bool = false
+	ai_vs_ai_mode: bool = false,
+	vehicle_variant: String = ""
 ) -> Dictionary:
 	var check: Dictionary = can_place(state, tool, soldier_role)
 	if not bool(check["allowed"]):
@@ -253,14 +343,25 @@ static func try_place_entity(
 			else:
 				entity.display_name = _full_role_label(role)
 		PlacementTool.PLACE_ALLY_BTR:
+			var btr_var: String = vehicle_variant if not vehicle_variant.is_empty() else "BTR-80A"
 			entity.faction = TacticalTypes.Faction.ALLY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BTR
+			entity.model_variant = btr_var
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = ally_mode
-			entity.display_name = "БТР-82А"
+			entity.display_name = get_vehicle_variant_label(btr_var, TacticalTypes.EntityType.VEHICLE_BTR)
+		PlacementTool.PLACE_ALLY_BMP:
+			var bmp_var: String = vehicle_variant if not vehicle_variant.is_empty() else "BMP-2"
+			entity.faction = TacticalTypes.Faction.ALLY
+			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BMP
+			entity.model_variant = bmp_var
+			entity.soldier_role = TacticalTypes.SoldierRole.NONE
+			entity.control_mode = ally_mode
+			entity.display_name = get_vehicle_variant_label(bmp_var, TacticalTypes.EntityType.VEHICLE_BMP)
 		PlacementTool.PLACE_ALLY_TANK:
 			entity.faction = TacticalTypes.Faction.ALLY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_TANK
+			entity.model_variant = "T-72"
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = ally_mode
 			entity.display_name = "Танк Т-72Б"
@@ -272,23 +373,28 @@ static func try_place_entity(
 			entity.control_mode = TacticalTypes.ControlMode.AUTONOMOUS
 			entity.display_name = "%s врага %d" % [_short_role_label(e_role), int(counts["enemy_soldiers"]) + 1]
 		PlacementTool.PLACE_ENEMY_BTR:
+			var ebtr_var: String = vehicle_variant if not vehicle_variant.is_empty() else "BTR-80A"
 			entity.faction = TacticalTypes.Faction.ENEMY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BTR
+			entity.model_variant = ebtr_var
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = TacticalTypes.ControlMode.AUTONOMOUS
-			entity.display_name = "БТР противника %d" % (int(counts["enemy_vehicles"]) + 1)
+			entity.display_name = "%s противника %d" % [get_vehicle_variant_label(ebtr_var, TacticalTypes.EntityType.VEHICLE_BTR), int(counts["enemy_vehicles"]) + 1]
 		PlacementTool.PLACE_ENEMY_BMP:
+			var ebmp_var: String = vehicle_variant if not vehicle_variant.is_empty() else "BMP-2"
 			entity.faction = TacticalTypes.Faction.ENEMY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_BMP
+			entity.model_variant = ebmp_var
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = TacticalTypes.ControlMode.AUTONOMOUS
-			entity.display_name = "БМП противника %d" % (int(counts["enemy_vehicles"]) + 1)
+			entity.display_name = "%s противника %d" % [get_vehicle_variant_label(ebmp_var, TacticalTypes.EntityType.VEHICLE_BMP), int(counts["enemy_vehicles"]) + 1]
 		PlacementTool.PLACE_ENEMY_TANK:
 			entity.faction = TacticalTypes.Faction.ENEMY
 			entity.entity_type = TacticalTypes.EntityType.VEHICLE_TANK
+			entity.model_variant = "T-72"
 			entity.soldier_role = TacticalTypes.SoldierRole.NONE
 			entity.control_mode = TacticalTypes.ControlMode.AUTONOMOUS
-			entity.display_name = "Танк противника %d" % (int(counts["enemy_vehicles"]) + 1)
+			entity.display_name = "Танк Т-72Б противника %d" % (int(counts["enemy_vehicles"]) + 1)
 		PlacementTool.PLACE_MINE:
 			entity.faction = TacticalTypes.Faction.ALLY
 			entity.entity_type = TacticalTypes.EntityType.MINE
@@ -353,16 +459,16 @@ static func auto_deploy(
 		else TacticalTypes.ControlMode.MANUAL
 	)
 
-	# 1 random allied vehicle: strictly BTR or Tank (max 1)
-	var ally_vehicle_type: TacticalTypes.EntityType = (
-		TacticalTypes.EntityType.VEHICLE_BTR
-		if local_rng.randi_range(0, 1) == 0
-		else TacticalTypes.EntityType.VEHICLE_TANK
-	)
-	var ally_vehicle_name: String = "БТР-82А" if ally_vehicle_type == TacticalTypes.EntityType.VEHICLE_BTR else "Танк Т-72Б"
+	# 1 random allied vehicle from available BTR / BMP / Tank models (max 1)
+	var all_variants: Array[Dictionary] = get_all_vehicle_variants()
+	var ally_v_info: Dictionary = all_variants[local_rng.randi_range(0, all_variants.size() - 1)]
+	var ally_vehicle_type: TacticalTypes.EntityType = ally_v_info["type"] as TacticalTypes.EntityType
+	var ally_vehicle_variant: String = String(ally_v_info["variant"])
+	var ally_vehicle_name: String = String(ally_v_info["label"])
 	var ally_veh: TacticalEntityData = TacticalEntityData.new()
 	ally_veh.faction = TacticalTypes.Faction.ALLY
 	ally_veh.entity_type = ally_vehicle_type
+	ally_veh.model_variant = ally_vehicle_variant
 	ally_veh.soldier_role = TacticalTypes.SoldierRole.NONE
 	ally_veh.control_mode = ally_mode
 	ally_veh.display_name = ally_vehicle_name
@@ -441,22 +547,16 @@ static func auto_deploy(
 		enemy.is_active = true
 		state.add_entity(enemy)
 
-	# 1 random enemy vehicle: BMP, BTR, or Tank
-	var enemy_veh_choices: Array[TacticalTypes.EntityType] = [
-		TacticalTypes.EntityType.VEHICLE_BTR,
-		TacticalTypes.EntityType.VEHICLE_BMP,
-		TacticalTypes.EntityType.VEHICLE_TANK,
-	]
-	var enemy_veh_type: TacticalTypes.EntityType = enemy_veh_choices[local_rng.randi_range(0, enemy_veh_choices.size() - 1)]
-	var enemy_veh_name: String = "Танк противника"
-	if enemy_veh_type == TacticalTypes.EntityType.VEHICLE_BTR:
-		enemy_veh_name = "БТР противника"
-	elif enemy_veh_type == TacticalTypes.EntityType.VEHICLE_BMP:
-		enemy_veh_name = "БМП противника"
+	# 1 random enemy vehicle from all available models (BTR-80A, BTR-50PK, BTR-152, BRDM-2, BMP-2, BMP-3, T-72B)
+	var enemy_v_info: Dictionary = all_variants[local_rng.randi_range(0, all_variants.size() - 1)]
+	var enemy_veh_type: TacticalTypes.EntityType = enemy_v_info["type"] as TacticalTypes.EntityType
+	var enemy_veh_variant: String = String(enemy_v_info["variant"])
+	var enemy_veh_name: String = "%s противника" % String(enemy_v_info["label"])
 
 	var enemy_veh: TacticalEntityData = TacticalEntityData.new()
 	enemy_veh.faction = TacticalTypes.Faction.ENEMY
 	enemy_veh.entity_type = enemy_veh_type
+	enemy_veh.model_variant = enemy_veh_variant
 	enemy_veh.soldier_role = TacticalTypes.SoldierRole.NONE
 	enemy_veh.control_mode = TacticalTypes.ControlMode.AUTONOMOUS
 	enemy_veh.display_name = enemy_veh_name

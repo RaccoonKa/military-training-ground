@@ -27,6 +27,8 @@ const COLOR_HELMET_SNIPER: Color = Color(0.88, 0.96, 1.0, 1.0)
 const COLOR_HELMET_ENEMY: Color = Color(0.78, 0.22, 0.22, 1.0)
 
 const TURRET_TURN_SPEED: float = 5.5
+const SLOPE_ALIGN_SPEED: float = 7.5
+const MAX_SLOPE_TILT_DEG: float = 34.0
 
 @export var collision_layer_when_visible: int = 2
 @export var model_scene: PackedScene = null
@@ -61,6 +63,9 @@ var _is_inactive_material_applied: bool = false
 
 var _last_position_xz: Vector2 = Vector2.ZERO
 var _has_last_position: bool = false
+var _desired_yaw: float = 0.0
+var _current_terrain_up: Vector3 = Vector3.UP
+var _has_terrain_up: bool = false
 var _turret_node: Node3D = null
 var _turret_base_basis: Basis = Basis.IDENTITY
 var _turret_parent_up_axis: Vector3 = Vector3.UP
@@ -112,6 +117,7 @@ func mount_model_scene(scene: PackedScene) -> bool:
 			content_node = extracted
 
 	_prune_extra_lod_nodes(content_node)
+	_fix_overscaled_shared_skins(content_node)
 	_set_fallback_children_visible(false)
 
 	var mount: Node3D = Node3D.new()
@@ -152,7 +158,85 @@ func face_direction_xz(dir_xz: Vector2) -> void:
 	if visual_root == null or dir_xz.length_squared() <= 0.0001:
 		return
 	var norm_dir: Vector2 = dir_xz.normalized()
-	visual_root.rotation.y = atan2(-norm_dir.x, -norm_dir.y)
+	_desired_yaw = atan2(-norm_dir.x, -norm_dir.y)
+	_apply_visual_basis()
+
+
+func update_terrain_slope(
+	terrain_field: TerrainField3D,
+	pos_xz: Vector2,
+	half_length: float,
+	half_width: float,
+	delta: float
+) -> void:
+	if terrain_field == null or visual_root == null:
+		return
+
+	var fwd_xz: Vector2 = Vector2(-sin(_desired_yaw), -cos(_desired_yaw))
+	var rgt_xz: Vector2 = Vector2(cos(_desired_yaw), -sin(_desired_yaw))
+
+	var p_fl: Vector2 = pos_xz + fwd_xz * half_length - rgt_xz * half_width
+	var p_fr: Vector2 = pos_xz + fwd_xz * half_length + rgt_xz * half_width
+	var p_bl: Vector2 = pos_xz - fwd_xz * half_length - rgt_xz * half_width
+	var p_br: Vector2 = pos_xz - fwd_xz * half_length + rgt_xz * half_width
+
+	var y_fl: float = terrain_field.sample_mesh_surface_y(p_fl.x, p_fl.y)
+	var y_fr: float = terrain_field.sample_mesh_surface_y(p_fr.x, p_fr.y)
+	var y_bl: float = terrain_field.sample_mesh_surface_y(p_bl.x, p_bl.y)
+	var y_br: float = terrain_field.sample_mesh_surface_y(p_br.x, p_br.y)
+	var y_c: float = terrain_field.sample_mesh_surface_y(pos_xz.x, pos_xz.y)
+
+	var dy_fwd: float = (y_fl + y_fr) * 0.5 - (y_bl + y_br) * 0.5
+	var dy_rgt: float = (y_fr + y_br) * 0.5 - (y_fl + y_bl) * 0.5
+	var vec_fwd: Vector3 = Vector3(fwd_xz.x * half_length * 2.0, dy_fwd, fwd_xz.y * half_length * 2.0)
+	var vec_rgt: Vector3 = Vector3(rgt_xz.x * half_width * 2.0, dy_rgt, rgt_xz.y * half_width * 2.0)
+	var target_up: Vector3 = vec_rgt.cross(vec_fwd)
+	if target_up.length_squared() < 0.0001:
+		target_up = Vector3.UP
+	else:
+		target_up = target_up.normalized()
+		if target_up.y < 0.0:
+			target_up = -target_up
+
+	var min_up_y: float = cos(deg_to_rad(MAX_SLOPE_TILT_DEG))
+	if target_up.y < min_up_y:
+		var horiz: Vector2 = Vector2(target_up.x, target_up.z).normalized() * sqrt(maxf(0.0, 1.0 - min_up_y * min_up_y))
+		target_up = Vector3(horiz.x, min_up_y, horiz.y).normalized()
+
+	if not _has_terrain_up or delta <= 0.0:
+		_current_terrain_up = target_up
+		_has_terrain_up = true
+	else:
+		_current_terrain_up = _current_terrain_up.lerp(target_up, clampf(delta * SLOPE_ALIGN_SPEED, 0.0, 1.0)).normalized()
+
+	# Seat hull firmly onto the 4 wheel/track contact plane so vehicles never float on hill crests
+	var avg_4: float = (y_fl + y_fr + y_bl + y_br) * 0.25
+	position.y = lerpf(avg_4, y_c, 0.35) - 0.04
+	_apply_visual_basis()
+
+
+func get_visual_up_vector() -> Vector3:
+	if visual_root == null:
+		return Vector3.UP
+	return visual_root.basis.y.normalized()
+
+
+func has_terrain_slope_initialized() -> bool:
+	return _has_terrain_up
+
+
+func _apply_visual_basis() -> void:
+	if visual_root == null:
+		return
+	var up: Vector3 = _current_terrain_up if _has_terrain_up else Vector3.UP
+	var fwd_3d: Vector3 = Vector3(-sin(_desired_yaw), 0.0, -cos(_desired_yaw))
+	var right_on_slope: Vector3 = fwd_3d.cross(up)
+	if right_on_slope.length_squared() < 0.0001:
+		right_on_slope = Vector3(cos(_desired_yaw), 0.0, -sin(_desired_yaw))
+	else:
+		right_on_slope = right_on_slope.normalized()
+	var fwd_on_slope: Vector3 = up.cross(right_on_slope).normalized()
+	visual_root.basis = Basis(right_on_slope, up, -fwd_on_slope)
 
 
 func set_aim_direction(dir_xz: Vector2, delta: float = -1.0) -> void:
@@ -163,7 +247,7 @@ func set_aim_direction(dir_xz: Vector2, delta: float = -1.0) -> void:
 		return
 
 	var target_world_yaw: float = atan2(-_aim_direction_xz.x, -_aim_direction_xz.y)
-	var local_target_yaw: float = wrapf(target_world_yaw - visual_root.rotation.y, -PI, PI)
+	var local_target_yaw: float = wrapf(target_world_yaw - _desired_yaw, -PI, PI)
 
 	if delta > 0.0:
 		_turret_current_yaw = lerp_angle(
@@ -181,8 +265,8 @@ func get_visual_aabb() -> AABB:
 	if visual_root == null:
 		return AABB()
 	if _has_custom_model and _custom_model_mount != null:
-		return _compute_hierarchy_aabb(_custom_model_mount, visual_root)
-	return _compute_hierarchy_aabb(visual_root, visual_root)
+		return _compute_effective_hierarchy_aabb(_custom_model_mount, visual_root)
+	return _compute_effective_hierarchy_aabb(visual_root, visual_root)
 
 
 func apply_data(
@@ -203,6 +287,20 @@ func apply_data(
 	position = Vector3(entity.position_xz.x, entity_y, entity.position_xz.y)
 	_last_position_xz = entity.position_xz
 	_has_last_position = true
+
+	# Dynamically switch pack subnode (e.g. BTR-80A / BTR-50PK / BTR-152 / BRDM / BMP-2 / BMP-3) when model_variant is set
+	if (
+		model_scene != null
+		and DeploymentRules.is_vehicle_type(entity.entity_type)
+		and not entity.model_variant.is_empty()
+		and entity.model_variant != "T-72"
+		and entity.model_variant != model_subnode_name
+	):
+		model_subnode_name = entity.model_variant
+		var variant_len: float = DeploymentRules.get_vehicle_variant_length(entity.model_variant)
+		if variant_len > 0.0:
+			model_target_size = variant_len
+		mount_model_scene(model_scene)
 
 	var is_hidden_enemy: bool = (
 		entity.faction == TacticalTypes.Faction.ENEMY
@@ -353,7 +451,8 @@ func _apply_facing_rotation(
 		facing_dir = Vector2(0.0, -1.0) if entity.faction == TacticalTypes.Faction.ALLY else Vector2(0.0, 1.0)
 
 	if facing_dir != Vector2.ZERO:
-		visual_root.rotation.y = atan2(-facing_dir.x, -facing_dir.y)
+		_desired_yaw = atan2(-facing_dir.x, -facing_dir.y)
+		_apply_visual_basis()
 
 
 func _apply_soldier_fallback_visuals(entity: TacticalEntityData) -> void:
@@ -438,7 +537,7 @@ func _fit_and_ground_custom_model(mount: Node3D) -> void:
 	mount.position = Vector3.ZERO
 	mount.scale = Vector3.ONE
 
-	var raw_aabb: AABB = _compute_hierarchy_aabb(mount, mount)
+	var raw_aabb: AABB = _compute_effective_hierarchy_aabb(mount, mount)
 	if raw_aabb.size.length_squared() <= 0.000001:
 		return
 
@@ -452,6 +551,92 @@ func _fit_and_ground_custom_model(mount: Node3D) -> void:
 	var scaled_min: Vector3 = raw_aabb.position * scale_factor
 	var scaled_center: Vector3 = raw_aabb.get_center() * scale_factor
 	mount.position = Vector3(-scaled_center.x, -scaled_min.y, -scaled_center.z)
+
+
+func _compute_effective_hierarchy_aabb(node: Node3D, reference_root: Node3D) -> AABB:
+	var result: AABB = AABB()
+	var has_bounds: bool = false
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances_recursive(node, meshes)
+
+	for mesh_inst: MeshInstance3D in meshes:
+		if not mesh_inst.visible or mesh_inst.mesh == null:
+			continue
+		var local_aabb: AABB = _compute_mesh_or_skinned_aabb(mesh_inst)
+		var rel_transform: Transform3D = _get_relative_transform(mesh_inst, reference_root)
+		for i: int in range(8):
+			var corner: Vector3 = rel_transform * local_aabb.get_endpoint(i)
+			if not has_bounds:
+				result = AABB(corner, Vector3.ZERO)
+				has_bounds = true
+			else:
+				result = result.expand(corner)
+	return result
+
+
+func _compute_mesh_or_skinned_aabb(mesh_inst: MeshInstance3D) -> AABB:
+	var sk: Skin = mesh_inst.skin
+	var parent_skel: Skeleton3D = mesh_inst.get_parent() as Skeleton3D
+	if sk == null or parent_skel == null or mesh_inst.mesh == null:
+		return mesh_inst.get_aabb()
+
+	# Compute exact skinned AABB in current skeleton pose so rigged characters scale & ground accurately
+	var box: AABB = AABB()
+	var has: bool = false
+	for s: int in range(mesh_inst.mesh.get_surface_count()):
+		var arr: Array = mesh_inst.mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX] as PackedVector3Array
+		var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES] as PackedInt32Array
+		var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS] as PackedFloat32Array
+		if verts.is_empty() or bones.is_empty() or weights.is_empty():
+			continue
+		var stride: int = bones.size() / maxi(verts.size(), 1)
+		for vi: int in range(verts.size()):
+			var v: Vector3 = verts[vi]
+			var out_v: Vector3 = Vector3.ZERO
+			var w_sum: float = 0.0
+			for k: int in range(stride):
+				var w: float = weights[vi * stride + k]
+				if w <= 0.0001:
+					continue
+				var bi: int = bones[vi * stride + k]
+				var real_b: int = sk.get_bind_bone(bi)
+				if real_b < 0:
+					real_b = parent_skel.find_bone(sk.get_bind_name(bi))
+				if real_b >= 0:
+					var xf: Transform3D = parent_skel.get_bone_global_pose(real_b) * sk.get_bind_pose(bi)
+					out_v += (xf * v) * w
+					w_sum += w
+			if w_sum > 0.001:
+				out_v /= w_sum
+			else:
+				out_v = v
+			box = box.expand(out_v) if has else AABB(out_v, Vector3.ZERO)
+			has = true
+	return box if has else mesh_inst.get_aabb()
+
+
+func _fix_overscaled_shared_skins(root_node: Node) -> void:
+	var meshes: Array[MeshInstance3D] = []
+	_collect_mesh_instances_recursive(root_node, meshes)
+	for mi: MeshInstance3D in meshes:
+		if mi.skin == null or mi.mesh == null:
+			continue
+		var parent_skel: Skeleton3D = mi.get_parent() as Skeleton3D
+		if parent_skel == null or mi.skin.get_bind_count() < 2:
+			continue
+		var raw_size: Vector3 = mi.mesh.get_aabb().size
+		var raw_max: float = maxf(raw_size.x, maxf(raw_size.y, raw_size.z))
+		var bp1_scale: float = mi.skin.get_bind_pose(1).basis.get_scale().x
+		# Detect Sketchfab FBX bug where body meshes already in skeleton units share a scaled prop Skin
+		if raw_max > 500.0 and bp1_scale > 2.0:
+			var fixed_skin: Skin = mi.skin.duplicate() as Skin
+			for k: int in range(fixed_skin.get_bind_count()):
+				var bp: Transform3D = fixed_skin.get_bind_pose(k)
+				var s_val: float = bp.basis.get_scale().x
+				if s_val > 2.0:
+					fixed_skin.set_bind_pose(k, Transform3D(bp.basis * (1.0 / s_val), bp.origin))
+			mi.skin = fixed_skin
 
 
 func _measure_aabb_axis(aabb: AABB, axis: ModelFitAxis) -> float:

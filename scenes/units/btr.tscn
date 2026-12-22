@@ -55,7 +55,7 @@ script = ExtResource("1_view")
 model_scene = ExtResource("2_model")
 model_subnode_name = "BTR-80A"
 model_fit_axis = 2
-model_target_size = 7.65
+model_target_size = 7.45
 model_yaw_offset_deg = 0.0
 
 [node name="VisualRoot" type="Node3D" parent="."]

@@ -32,6 +32,7 @@ var show_undetected: bool = false
 var interaction_mode: MinimapView.InteractionMode = MinimapView.InteractionMode.SELECT
 var placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
 var placement_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+var placement_vehicle_variant: String = ""
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
@@ -61,6 +62,8 @@ func _process(delta: float) -> void:
 		if view == null or not is_instance_valid(view) or not view.visible:
 			continue
 		if VehicleProfiles.is_vehicle(entity.entity_type):
+			var half_ext: Vector2 = _get_vehicle_footprint_half_extents(entity)
+			view.update_terrain_slope(terrain_field, entity.position_xz, half_ext.x, half_ext.y, delta)
 			var aim_dir: Vector2 = _simulation.get_vehicle_aim_direction(entity.id)
 			view.set_aim_direction(aim_dir, delta)
 		elif entity.entity_type == TacticalTypes.EntityType.SOLDIER:
@@ -127,10 +130,12 @@ func set_interaction_mode(mode: MinimapView.InteractionMode) -> void:
 
 func set_placement_tool(
 	tool: DeploymentRules.PlacementTool,
-	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN,
+	vehicle_variant: String = ""
 ) -> void:
 	placement_tool = tool
 	placement_role = role
+	placement_vehicle_variant = vehicle_variant
 	match tool:
 		DeploymentRules.PlacementTool.PLACE_MINE:
 			interaction_mode = MinimapView.InteractionMode.PLACE_MINE
@@ -192,7 +197,8 @@ func _handle_left_click(screen_pos: Vector2) -> void:
 		placement_tool,
 		world_pos,
 		placement_role,
-		is_ai_vs_ai
+		is_ai_vs_ai,
+		placement_vehicle_variant
 	)
 	var msg: String = String(result["message"])
 	if not msg.is_empty():
@@ -342,9 +348,21 @@ func _update_single_view(entity: TacticalEntityData) -> void:
 	var show_radius: bool = _should_show_effect_radii()
 	var surface_y: float = _sample_surface_y(entity.position_xz)
 	view.apply_data(entity, is_selected, show_undetected, show_radius, surface_y)
+	if VehicleProfiles.is_vehicle(entity.entity_type):
+		var half_ext: Vector2 = _get_vehicle_footprint_half_extents(entity)
+		var slope_dt: float = -1.0 if not view.has_terrain_slope_initialized() else 0.016
+		view.update_terrain_slope(terrain_field, entity.position_xz, half_ext.x, half_ext.y, slope_dt)
 	if _simulation != null and VehicleProfiles.is_vehicle(entity.entity_type) and entity.is_active:
 		view.set_aim_direction(_simulation.get_vehicle_aim_direction(entity.id), -1.0)
 	_update_single_animation(view, entity)
+
+
+func _get_vehicle_footprint_half_extents(entity: TacticalEntityData) -> Vector2:
+	var v_len: float = DeploymentRules.get_vehicle_variant_length(entity.model_variant)
+	if v_len <= 0.0:
+		v_len = 7.4 if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK else 6.8
+	# Use track/wheel contact span (~70% of hull length, ~1.4m half width)
+	return Vector2(clampf(v_len * 0.34, 1.8, 3.0), 1.35)
 
 
 func _update_single_animation(view: TacticalEntityView3D, entity: TacticalEntityData) -> void:

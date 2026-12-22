@@ -8,6 +8,7 @@ const DEFAULT_HP_TANK: float = 650.0
 
 @export var id: int = -1
 @export var display_name: String = ""
+@export var model_variant: String = ""
 @export var faction: TacticalTypes.Faction = TacticalTypes.Faction.ALLY
 @export var entity_type: TacticalTypes.EntityType = TacticalTypes.EntityType.SOLDIER
 @export var soldier_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.NONE

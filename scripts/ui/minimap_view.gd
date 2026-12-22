@@ -56,6 +56,7 @@ signal placement_feedback(message: String)
 var interaction_mode: InteractionMode = InteractionMode.SELECT
 var placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
 var placement_role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+var placement_vehicle_variant: String = ""
 var show_undetected: bool = false
 var show_ai_paths: bool = false
 
@@ -178,10 +179,12 @@ func set_interaction_mode(mode: InteractionMode) -> void:
 
 func set_placement_tool(
 	tool: DeploymentRules.PlacementTool,
-	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN
+	role: TacticalTypes.SoldierRole = TacticalTypes.SoldierRole.RIFLEMAN,
+	vehicle_variant: String = ""
 ) -> void:
 	placement_tool = tool
 	placement_role = role
+	placement_vehicle_variant = vehicle_variant
 	match tool:
 		DeploymentRules.PlacementTool.PLACE_MINE:
 			interaction_mode = InteractionMode.PLACE_MINE
@@ -677,7 +680,7 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 		draw_line(center, barrel_end, color, 2.2, true)
 		var tick_center: Vector2 = center + fwd_dir * 10.5
 		draw_line(tick_center - right_dir * 3.2, tick_center + right_dir * 3.2, color, 1.6, true)
-		_draw_centered_text(center - fwd_dir * 10.5, "Т", 8, COLOR_LABEL_LIGHT)
+		_draw_centered_text(center - fwd_dir * 10.5, DeploymentRules.get_vehicle_variant_short(entity.model_variant, entity.entity_type), 7, COLOR_LABEL_LIGHT)
 		bar_offset_y = 17.0
 	elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
 		# Russian Armed Forces BMP symbol: pointed hull pentagon (nose toward enemy) + tracked base + autocannon barrel
@@ -697,7 +700,7 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 		draw_line(track_center - right_dir * 7.5, track_center + right_dir * 7.5, color, 1.6, true)
 		# 30mm autocannon forward line
 		draw_line(center + fwd_dir * 1.0, center + fwd_dir * 13.0, color, 1.6, true)
-		_draw_centered_text(center - fwd_dir * 1.5, "БМП", 7, COLOR_LABEL_LIGHT)
+		_draw_centered_text(center - fwd_dir * 1.5, DeploymentRules.get_vehicle_variant_short(entity.model_variant, entity.entity_type), 7, COLOR_LABEL_LIGHT)
 		bar_offset_y = 15.5
 	else:
 		# Russian Armed Forces BTR symbol: wheeled armored carrier rectangle with sloped front & 3 wheels underneath
@@ -719,7 +722,7 @@ func _draw_vehicle(entity: TacticalEntityData) -> void:
 			draw_arc(wheel_base + right_dir * wx, 1.8, 0.0, TAU, 10, color, 1.4, true)
 		# Turret gun line
 		draw_line(center + fwd_dir * 2.5, center + fwd_dir * 11.2, color, 1.4, true)
-		_draw_centered_text(center - fwd_dir * 0.8, "БТР", 7, COLOR_LABEL_LIGHT)
+		_draw_centered_text(center - fwd_dir * 0.8, DeploymentRules.get_vehicle_variant_short(entity.model_variant, entity.entity_type), 6, COLOR_LABEL_LIGHT)
 		bar_offset_y = 15.5
 
 	if not entity.is_active:
@@ -1043,7 +1046,8 @@ func _handle_left_click(click_pos: Vector2) -> void:
 		placement_tool,
 		world_pos,
 		placement_role,
-		is_ai_vs_ai
+		is_ai_vs_ai,
+		placement_vehicle_variant
 	)
 	var msg: String = String(result["message"])
 	if not msg.is_empty():
