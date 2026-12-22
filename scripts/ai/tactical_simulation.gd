@@ -196,7 +196,13 @@ func get_vehicle_aim_direction(entity_id: int) -> Vector2:
 				var diff: Vector2 = target.position_xz - shooter.position_xz
 				if diff.length_squared() > 0.0001:
 					return diff.normalized()
-	return _vehicle_controller.get_aim_direction(entity_id)
+	if _vehicle_controller.has_aim_direction(entity_id):
+		return _vehicle_controller.get_aim_direction(entity_id)
+	if _battle_state != null:
+		var entity: TacticalEntityData = _battle_state.get_entity(entity_id)
+		if entity != null and entity.faction == TacticalTypes.Faction.ENEMY:
+			return Vector2(0.0, 1.0)
+	return Vector2(0.0, -1.0)
 
 
 func get_vehicle_controller() -> VehicleAiController:

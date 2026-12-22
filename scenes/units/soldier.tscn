@@ -1,6 +1,7 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+[ext_resource type="PackedScene" path="res://assets/models/soldier.glb" id="2_model"]
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
 radius = 0.32
@@ -42,8 +43,10 @@ rings = 6
 
 [node name="Soldier" type="Node3D"]
 script = ExtResource("1_view")
+model_scene = ExtResource("2_model")
 model_fit_axis = 1
 model_target_size = 1.75
+model_yaw_offset_deg = 180.0
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

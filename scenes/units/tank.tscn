@@ -1,6 +1,7 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+[ext_resource type="PackedScene" path="res://assets/models/t-72.glb" id="2_model"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hull"]
 albedo_color = Color(0.32, 0.24, 0.22, 1)
@@ -55,8 +56,10 @@ ring_segments = 8
 
 [node name="Tank" type="Node3D"]
 script = ExtResource("1_view")
+model_scene = ExtResource("2_model")
 model_fit_axis = 2
-model_target_size = 7.4
+model_target_size = 9.2
+model_yaw_offset_deg = 180.0
 
 [node name="VisualRoot" type="Node3D" parent="."]
 

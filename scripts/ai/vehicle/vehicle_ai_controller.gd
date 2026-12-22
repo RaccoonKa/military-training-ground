@@ -57,6 +57,10 @@ func get_entity_path(entity_id: int) -> PackedVector2Array:
 	return _paths[entity_id].duplicate()
 
 
+func has_aim_direction(entity_id: int) -> bool:
+	return _aim_directions.has(entity_id)
+
+
 func get_aim_direction(entity_id: int) -> Vector2:
 	return _aim_directions.get(entity_id, Vector2(0.0, -1.0))
 

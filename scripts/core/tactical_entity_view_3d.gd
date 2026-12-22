@@ -30,6 +30,7 @@ const TURRET_TURN_SPEED: float = 5.5
 
 @export var collision_layer_when_visible: int = 2
 @export var model_scene: PackedScene = null
+@export var model_subnode_name: String = ""
 @export var model_fit_axis: ModelFitAxis = ModelFitAxis.NONE
 @export var model_target_size: float = 0.0
 @export var model_yaw_offset_deg: float = 0.0
@@ -61,7 +62,9 @@ var _is_inactive_material_applied: bool = false
 var _last_position_xz: Vector2 = Vector2.ZERO
 var _has_last_position: bool = false
 var _turret_node: Node3D = null
-var _turret_parent_yaw_offset_rad: float = 0.0
+var _turret_base_basis: Basis = Basis.IDENTITY
+var _turret_parent_up_axis: Vector3 = Vector3.UP
+var _turret_current_yaw: float = 0.0
 var _aim_direction_xz: Vector2 = Vector2(0.0, -1.0)
 
 
@@ -101,6 +104,14 @@ func mount_model_scene(scene: PackedScene) -> bool:
 		_refresh_turret_node()
 		return false
 
+	var content_node: Node3D = instance as Node3D
+	if not model_subnode_name.is_empty():
+		var extracted: Node3D = _extract_subnode_preserving_basis(content_node, model_subnode_name)
+		if extracted != null:
+			instance.free()
+			content_node = extracted
+
+	_prune_extra_lod_nodes(content_node)
 	_set_fallback_children_visible(false)
 
 	var mount: Node3D = Node3D.new()
@@ -109,16 +120,16 @@ func mount_model_scene(scene: PackedScene) -> bool:
 	yaw_pivot.name = "ModelYawPivot"
 	yaw_pivot.rotation_degrees = Vector3(0.0, model_yaw_offset_deg, 0.0)
 
-	yaw_pivot.add_child(instance)
+	yaw_pivot.add_child(content_node)
 	mount.add_child(yaw_pivot)
 	visual_root.add_child(mount)
 
 	_custom_model_mount = mount
 	_has_custom_model = true
 
+	_setup_optional_animation_player(mount)
 	_fit_and_ground_custom_model(mount)
 	_cache_materials_recursive(mount)
-	_setup_optional_animation_player(mount)
 	_refresh_turret_node()
 	return true
 
@@ -134,7 +145,7 @@ func has_turret_node() -> bool:
 func get_turret_yaw_rad() -> float:
 	if not has_turret_node():
 		return 0.0
-	return _turret_node.rotation.y
+	return _turret_current_yaw
 
 
 func face_direction_xz(dir_xz: Vector2) -> void:
@@ -152,17 +163,18 @@ func set_aim_direction(dir_xz: Vector2, delta: float = -1.0) -> void:
 		return
 
 	var target_world_yaw: float = atan2(-_aim_direction_xz.x, -_aim_direction_xz.y)
-	var parent_yaw: float = visual_root.rotation.y + _turret_parent_yaw_offset_rad
-	var local_target_yaw: float = wrapf(target_world_yaw - parent_yaw, -PI, PI)
+	var local_target_yaw: float = wrapf(target_world_yaw - visual_root.rotation.y, -PI, PI)
 
 	if delta > 0.0:
-		_turret_node.rotation.y = lerp_angle(
-			_turret_node.rotation.y,
+		_turret_current_yaw = lerp_angle(
+			_turret_current_yaw,
 			local_target_yaw,
 			clampf(delta * TURRET_TURN_SPEED, 0.0, 1.0)
 		)
 	else:
-		_turret_node.rotation.y = local_target_yaw
+		_turret_current_yaw = local_target_yaw
+
+	_turret_node.transform.basis = Basis(_turret_parent_up_axis, _turret_current_yaw) * _turret_base_basis
 
 
 func get_visual_aabb() -> AABB:
@@ -335,6 +347,10 @@ func _apply_facing_rotation(
 		var to_dest: Vector2 = entity.destination_xz - entity.position_xz
 		if to_dest.length_squared() > 0.01:
 			facing_dir = to_dest.normalized()
+
+	# Default spawn orientation: face opposing side (ALLY faces North -Z, ENEMY faces South +Z)
+	if facing_dir == Vector2.ZERO and not had_prev_pos:
+		facing_dir = Vector2(0.0, -1.0) if entity.faction == TacticalTypes.Faction.ALLY else Vector2(0.0, 1.0)
 
 	if facing_dir != Vector2.ZERO:
 		visual_root.rotation.y = atan2(-facing_dir.x, -facing_dir.y)
@@ -547,6 +563,43 @@ func _setup_optional_animation_player(root_node: Node) -> void:
 	if _idle_anim_name == &"" and not anim_list.is_empty():
 		_idle_anim_name = StringName(anim_list[0])
 
+	for anim_key: StringName in [_idle_anim_name, _move_anim_name]:
+		if anim_key != &"":
+			var anim_res: Animation = _animation_player.get_animation(anim_key)
+			if anim_res != null and anim_res.loop_mode == Animation.LOOP_NONE:
+				anim_res.loop_mode = Animation.LOOP_LINEAR
+
+	# Apply initial idle/standing pose immediately so rigged models never freeze in T-pose on pause
+	if _idle_anim_name != &"":
+		_animation_player.play(_idle_anim_name)
+		_animation_player.advance(0.05)
+		_animation_player.pause()
+
+
+func _extract_subnode_preserving_basis(root_node: Node3D, subnode_name: String) -> Node3D:
+	var target: Node3D = root_node.find_child(subnode_name, true, false) as Node3D
+	if target == null:
+		return null
+	var rel_xf: Transform3D = _get_relative_transform(target, root_node)
+	var parent_node: Node = target.get_parent()
+	if parent_node != null:
+		parent_node.remove_child(target)
+	target.transform = Transform3D(rel_xf.basis, Vector3.ZERO)
+	return target
+
+
+func _prune_extra_lod_nodes(node: Node) -> void:
+	var children: Array[Node] = node.get_children()
+	for child: Node in children:
+		var lower_name: String = child.name.to_lower()
+		if lower_name.ends_with("_lod1") or lower_name.ends_with("_lod2") or lower_name.ends_with("_lod3"):
+			if child is Node3D:
+				(child as Node3D).visible = false
+			node.remove_child(child)
+			child.free()
+		else:
+			_prune_extra_lod_nodes(child)
+
 
 func _find_animation_player_recursive(node: Node) -> AnimationPlayer:
 	if node is AnimationPlayer:
@@ -568,7 +621,9 @@ func _get_inactive_material() -> StandardMaterial3D:
 
 func _refresh_turret_node() -> void:
 	_turret_node = null
-	_turret_parent_yaw_offset_rad = 0.0
+	_turret_base_basis = Basis.IDENTITY
+	_turret_parent_up_axis = Vector3.UP
+	_turret_current_yaw = 0.0
 	if visual_root == null:
 		return
 
@@ -579,8 +634,14 @@ func _refresh_turret_node() -> void:
 	else:
 		_turret_node = _find_named_node3d_recursive(search_root, "turret", false)
 
-	if _turret_node != null and _has_custom_model:
-		_turret_parent_yaw_offset_rad = deg_to_rad(model_yaw_offset_deg)
+	if _turret_node != null:
+		_turret_base_basis = _turret_node.transform.basis
+		var parent_3d: Node3D = _turret_node.get_parent() as Node3D
+		if parent_3d != null:
+			var parent_rel_basis: Basis = _get_relative_transform(parent_3d, visual_root).basis.orthonormalized()
+			var up_local: Vector3 = parent_rel_basis.inverse() * Vector3.UP
+			if up_local.length_squared() > 0.0001:
+				_turret_parent_up_axis = up_local.normalized()
 
 
 func _find_named_node3d_recursive(node: Node, pattern_lower: String, exact_match: bool) -> Node3D:

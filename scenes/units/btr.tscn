@@ -1,6 +1,7 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
+[ext_resource type="PackedScene" path="res://assets/models/strike_fighters_apcifv_pack.glb" id="2_model"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hull"]
 albedo_color = Color(0.28, 0.42, 0.36, 1)
@@ -51,8 +52,11 @@ ring_segments = 8
 
 [node name="Btr" type="Node3D"]
 script = ExtResource("1_view")
+model_scene = ExtResource("2_model")
+model_subnode_name = "BTR-80A"
 model_fit_axis = 2
-model_target_size = 7.5
+model_target_size = 7.65
+model_yaw_offset_deg = 0.0
 
 [node name="VisualRoot" type="Node3D" parent="."]
 
