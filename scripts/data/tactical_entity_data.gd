@@ -4,6 +4,7 @@ extends Resource
 const DEFAULT_HP_SOLDIER: float = 100.0
 const DEFAULT_HP_BTR: float = 300.0
 const DEFAULT_HP_BMP: float = 400.0
+const DEFAULT_HP_TANK: float = 650.0
 
 @export var id: int = -1
 @export var display_name: String = ""
@@ -31,6 +32,8 @@ static func get_default_max_hp(target_type: TacticalTypes.EntityType) -> float:
 			return DEFAULT_HP_BTR
 		TacticalTypes.EntityType.VEHICLE_BMP:
 			return DEFAULT_HP_BMP
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			return DEFAULT_HP_TANK
 		_:
 			return 0.0
 

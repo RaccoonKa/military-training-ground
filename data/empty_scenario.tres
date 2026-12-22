@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ScenarioData" load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/scenario_data.gd" id="1_scenario"]
+[ext_resource type="Script" path="res://scripts/data/tactical_entity_data.gd" id="2_entity"]
+
+[sub_resource type="Resource" id="Resource_trench"]
+script = ExtResource("2_entity")
+id = 1
+display_name = "Окоп отделения"
+faction = 0
+entity_type = 3
+soldier_role = 0
+control_mode = 0
+position_xz = Vector2(130, 190)
+has_destination = false
+destination_xz = Vector2(0, 0)
+is_detected = true
+effect_radius = 0.0
+is_active = true
+
+[resource]
+script = ExtResource("1_scenario")
+scenario_name = "Полигон — свободная расстановка"
+map_size_xz = Vector2(260, 260)
+entities = Array[ExtResource("2_entity")]([SubResource("Resource_trench")])

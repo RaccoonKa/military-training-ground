@@ -224,6 +224,7 @@ func _is_damageable_unit(entity_type: TacticalTypes.EntityType) -> bool:
 		entity_type == TacticalTypes.EntityType.SOLDIER
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BTR
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+		or entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
 
 

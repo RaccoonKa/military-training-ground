@@ -13,6 +13,7 @@ enum EntityType {
 	TRENCH,
 	BARBED_WIRE,
 	MINE,
+	VEHICLE_TANK,
 }
 
 enum SoldierRole {
