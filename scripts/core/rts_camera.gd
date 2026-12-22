@@ -91,6 +91,10 @@ func get_yaw() -> float:
 	return rotation.y
 
 
+func get_focus_xz() -> Vector2:
+	return Vector2(position.x, position.z)
+
+
 func set_terrain_field(terrain_field: TerrainField3D) -> void:
 	_terrain_field = terrain_field
 	_apply_camera_transform_and_ground_clamp(false)

@@ -8,7 +8,9 @@ enum InteractionMode {
 }
 
 const RADAR_MARGIN_PX: float = 12.0
-const GRID_STEP_METERS: float = 10.0
+const GRID_STEP_METERS: float = 40.0
+const COMPACT_RADAR_RANGE_METERS: float = 92.0
+const EXPANDED_RADAR_RANGE_METERS: float = 148.0
 const CLICK_SELECT_RADIUS_PX: float = 18.0
 const MINE_EFFECT_RADIUS: float = 4.0
 const BARBED_WIRE_EFFECT_RADIUS: float = 5.0
@@ -26,6 +28,8 @@ const COLOR_GRID: Color = Color(0.18, 0.44, 0.33, 0.18)
 const COLOR_AXIS_TEXT: Color = Color(0.56, 0.86, 0.72, 0.88)
 const COLOR_COMPASS_NORTH: Color = Color(0.96, 0.42, 0.36, 0.96)
 const COLOR_HEADING_MARKER: Color = Color(0.96, 0.92, 0.46, 0.96)
+const COLOR_FOV_CONE: Color = Color(0.45, 0.92, 0.72, 0.11)
+const COLOR_FOV_EDGE: Color = Color(0.45, 0.92, 0.72, 0.36)
 const COLOR_SWEEP_LINE: Color = Color(0.28, 0.95, 0.64, 0.65)
 const COLOR_SWEEP_TRAIL: Color = Color(0.22, 0.85, 0.56, 0.14)
 
@@ -59,6 +63,9 @@ var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
 var _camera: RtsCamera = null
 var _camera_yaw: float = 0.0
+var _camera_focus_xz: Vector2 = Vector2(-1.0, -1.0)
+var _has_custom_focus: bool = false
+var _custom_radar_range: float = -1.0
 var _sweep_angle: float = -PI * 0.5
 var _active_tracers: Array[Dictionary] = []
 
@@ -72,6 +79,8 @@ func _process(delta: float) -> void:
 	_update_active_tracers(delta)
 	if _camera != null and is_instance_valid(_camera):
 		_camera_yaw = _camera.get_yaw()
+		_camera_focus_xz = _camera.get_focus_xz()
+		_has_custom_focus = true
 	if not visible:
 		return
 	_sweep_angle = fposmod(_sweep_angle + SWEEP_SPEED_RAD * delta, TAU)
@@ -82,8 +91,11 @@ func bind_camera(camera: RtsCamera) -> void:
 	_camera = camera
 	if _camera != null and is_instance_valid(_camera):
 		_camera_yaw = _camera.get_yaw()
+		_camera_focus_xz = _camera.get_focus_xz()
+		_has_custom_focus = true
 	else:
 		_camera_yaw = 0.0
+		_has_custom_focus = false
 	queue_redraw()
 
 
@@ -94,6 +106,38 @@ func set_camera_yaw(yaw_rad: float) -> void:
 
 func get_camera_yaw() -> float:
 	return _camera_yaw
+
+
+func set_camera_focus_xz(focus_xz: Vector2) -> void:
+	_camera_focus_xz = focus_xz
+	_has_custom_focus = true
+	queue_redraw()
+
+
+func get_camera_focus_xz() -> Vector2:
+	if _camera != null and is_instance_valid(_camera):
+		return _camera.get_focus_xz()
+	if _has_custom_focus:
+		return _camera_focus_xz
+	return _get_map_size_xz() * 0.5
+
+
+func set_radar_range_meters(range_m: float) -> void:
+	_custom_radar_range = range_m
+	queue_redraw()
+
+
+func get_radar_range_meters() -> float:
+	if _custom_radar_range > 0.0:
+		return _custom_radar_range
+	var map_size: Vector2 = _get_map_size_xz()
+	var is_expanded: bool = minf(size.x, size.y) >= 340.0
+	var base_range: float = EXPANDED_RADAR_RANGE_METERS if is_expanded else COMPACT_RADAR_RANGE_METERS
+	return minf(base_range, maxf(map_size.x, map_size.y) * 0.62)
+
+
+func get_pixels_per_meter() -> float:
+	return get_radar_radius() / maxf(get_radar_range_meters(), 1.0)
 
 
 func bind_battle_state(state: BattleState) -> void:
@@ -194,29 +238,25 @@ func get_map_rect() -> Rect2:
 
 
 func world_xz_to_local(pos_xz: Vector2) -> Vector2:
-	var map_rect: Rect2 = get_map_rect()
-	var map_size: Vector2 = _get_map_size_xz()
-	var map_center: Vector2 = map_rect.get_center()
-	var nx: float = pos_xz.x / map_size.x - 0.5
-	var nz: float = pos_xz.y / map_size.y - 0.5
-	var offset: Vector2 = Vector2(nx * map_rect.size.x, nz * map_rect.size.y)
+	var center_px: Vector2 = get_radar_center()
+	var focus_xz: Vector2 = get_camera_focus_xz()
+	var ppm: float = get_pixels_per_meter()
+	var offset_px: Vector2 = (pos_xz - focus_xz) * ppm
 	if not is_zero_approx(_camera_yaw):
-		offset = offset.rotated(_camera_yaw)
-	return map_center + offset
+		offset_px = offset_px.rotated(_camera_yaw)
+	return center_px + offset_px
 
 
 func local_to_world_xz(local_pos: Vector2) -> Vector2:
-	var map_rect: Rect2 = get_map_rect()
-	var map_size: Vector2 = _get_map_size_xz()
-	if map_rect.size.x <= 0.0 or map_rect.size.y <= 0.0:
-		return Vector2.ZERO
-	var map_center: Vector2 = map_rect.get_center()
-	var offset: Vector2 = local_pos - map_center
+	var center_px: Vector2 = get_radar_center()
+	var focus_xz: Vector2 = get_camera_focus_xz()
+	var ppm: float = get_pixels_per_meter()
+	if ppm <= 0.0:
+		return focus_xz
+	var offset_px: Vector2 = local_pos - center_px
 	if not is_zero_approx(_camera_yaw):
-		offset = offset.rotated(-_camera_yaw)
-	var nx: float = offset.x / map_rect.size.x + 0.5
-	var nz: float = offset.y / map_rect.size.y + 0.5
-	return Vector2(nx * map_size.x, nz * map_size.y)
+		offset_px = offset_px.rotated(-_camera_yaw)
+	return focus_xz + offset_px / ppm
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -241,20 +281,21 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	var center: Vector2 = get_radar_center()
 	var radius: float = get_radar_radius()
-	var map_rect: Rect2 = get_map_rect()
 	var map_size: Vector2 = _get_map_size_xz()
+	var pixels_per_meter: float = get_pixels_per_meter()
 
-	# Circular radar dish background & concentric tactical rings (no square border/grid)
+	# Circular radar dish background, scrolling world grid & concentric tactical rings
 	draw_circle(center, radius + 3.0, Color(0.02, 0.05, 0.04, 0.85))
 	draw_circle(center, radius, COLOR_RADAR_BG)
+	_draw_world_grid_and_bounds(center, radius - 2.0, map_size)
 	_draw_radar_sweep(center, radius)
 	_draw_radar_rings_and_spokes(center, radius)
+	_draw_camera_fov_cone(center, radius)
 
 	if _battle_state != null:
-		var pixels_per_meter: float = map_rect.size.x / map_size.x
 		var entities: Array[TacticalEntityData] = _battle_state.get_all_entities()
 
-		# Pass 1: Trenches
+		# Pass 1: Trenches (clipped strictly to radar circle)
 		for entity: TacticalEntityData in entities:
 			if entity.entity_type == TacticalTypes.EntityType.TRENCH and _is_entity_visible(entity):
 				_draw_trench(entity, pixels_per_meter)
@@ -277,7 +318,7 @@ func _draw() -> void:
 			if entity.has_destination and _is_entity_visible(entity):
 				_draw_destination(entity)
 
-		# Pass 4: Vehicles and soldiers
+		# Pass 4: Vehicles and soldiers (or edge direction pips when outside radar range)
 		for entity: TacticalEntityData in entities:
 			if not _is_entity_visible(entity):
 				continue
@@ -294,10 +335,11 @@ func _draw() -> void:
 		if selected != null and _is_entity_visible(selected):
 			_draw_selection_frame(selected)
 
-	# Outer radar bezel & compass directions
+	# Outer radar bezel, compass directions & center camera crosshair
 	draw_arc(center, radius, 0.0, TAU, 64, COLOR_RADAR_RIM_OUTER, 2.2, true)
 	draw_arc(center, radius - 3.0, 0.0, TAU, 64, COLOR_RADAR_RIM_INNER, 1.0, true)
 	_draw_compass_labels(center, radius)
+	_draw_center_camera_marker(center)
 
 
 func _draw_radar_sweep(center: Vector2, radius: float) -> void:
@@ -392,6 +434,122 @@ func _draw_grid(map_rect: Rect2, map_size: Vector2) -> void:
 		z += step
 
 
+func _draw_world_grid_and_bounds(center: Vector2, clip_radius: float, map_size: Vector2) -> void:
+	# Subtle world-anchored grid lines scrolling dynamically beneath the radar glass as camera moves
+	var step: float = GRID_STEP_METERS
+	var x: float = step
+	while x < map_size.x - 0.1:
+		_draw_clipped_line(world_xz_to_local(Vector2(x, 0.0)), world_xz_to_local(Vector2(x, map_size.y)), center, clip_radius, COLOR_GRID, 1.0)
+		x += step
+	var z: float = step
+	while z < map_size.y - 0.1:
+		_draw_clipped_line(world_xz_to_local(Vector2(0.0, z)), world_xz_to_local(Vector2(map_size.x, z)), center, clip_radius, COLOR_GRID, 1.0)
+		z += step
+
+	# Soft playable-map boundary clipped cleanly inside the radar circle
+	var c0: Vector2 = world_xz_to_local(Vector2(0.0, 0.0))
+	var c1: Vector2 = world_xz_to_local(Vector2(map_size.x, 0.0))
+	var c2: Vector2 = world_xz_to_local(Vector2(map_size.x, map_size.y))
+	var c3: Vector2 = world_xz_to_local(Vector2(0.0, map_size.y))
+	_draw_clipped_line(c0, c1, center, clip_radius, COLOR_MAP_BORDER, 1.2)
+	_draw_clipped_line(c1, c2, center, clip_radius, COLOR_MAP_BORDER, 1.2)
+	_draw_clipped_line(c2, c3, center, clip_radius, COLOR_MAP_BORDER, 1.2)
+	_draw_clipped_line(c3, c0, center, clip_radius, COLOR_MAP_BORDER, 1.2)
+
+
+func _draw_camera_fov_cone(center: Vector2, radius: float) -> void:
+	# Subtle translucent field-of-view wedge facing 12 o'clock (camera forward direction)
+	var cone_len: float = radius * 0.42
+	var half_fov: float = deg_to_rad(26.0)
+	var left_dir: Vector2 = Vector2(-sin(half_fov), -cos(half_fov))
+	var right_dir: Vector2 = Vector2(sin(half_fov), -cos(half_fov))
+	var pts: PackedVector2Array = PackedVector2Array([
+		center,
+		center + left_dir * cone_len,
+		center + Vector2(0.0, -cone_len * 1.05),
+		center + right_dir * cone_len,
+	])
+	draw_colored_polygon(pts, COLOR_FOV_CONE)
+	draw_line(center, center + left_dir * cone_len, COLOR_FOV_EDGE, 1.0, true)
+	draw_line(center, center + right_dir * cone_len, COLOR_FOV_EDGE, 1.0, true)
+
+
+func _draw_center_camera_marker(center: Vector2) -> void:
+	draw_line(center + Vector2(-4.5, 0.0), center + Vector2(4.5, 0.0), COLOR_HEADING_MARKER, 1.2, true)
+	draw_line(center + Vector2(0.0, -4.5), center + Vector2(0.0, 4.5), COLOR_HEADING_MARKER, 1.2, true)
+	draw_circle(center, 1.8, COLOR_HEADING_MARKER)
+
+
+func _draw_clipped_line(
+	p0: Vector2,
+	p1: Vector2,
+	center: Vector2,
+	clip_radius: float,
+	color: Color,
+	width: float
+) -> void:
+	var seg: PackedVector2Array = _clip_segment_to_circle(p0, p1, center, clip_radius)
+	if seg.size() == 2:
+		draw_line(seg[0], seg[1], color, width, true)
+
+
+func _clip_segment_to_circle(
+	p0: Vector2,
+	p1: Vector2,
+	center: Vector2,
+	clip_radius: float
+) -> PackedVector2Array:
+	var d: Vector2 = p1 - p0
+	var f: Vector2 = p0 - center
+	var a: float = d.dot(d)
+	var r2: float = clip_radius * clip_radius
+	if a < 0.0001:
+		if f.length_squared() <= r2:
+			return PackedVector2Array([p0, p1])
+		return PackedVector2Array()
+
+	var b: float = 2.0 * f.dot(d)
+	var c: float = f.dot(f) - r2
+	var disc: float = b * b - 4.0 * a * c
+	if disc < 0.0:
+		return PackedVector2Array()
+
+	var sqrt_disc: float = sqrt(disc)
+	var t0: float = (-b - sqrt_disc) / (2.0 * a)
+	var t1: float = (-b + sqrt_disc) / (2.0 * a)
+	if t1 < 0.0 or t0 > 1.0:
+		return PackedVector2Array()
+
+	var ct0: float = clampf(t0, 0.0, 1.0)
+	var ct1: float = clampf(t1, 0.0, 1.0)
+	if ct1 <= ct0 + 0.0001:
+		return PackedVector2Array()
+	return PackedVector2Array([p0 + d * ct0, p0 + d * ct1])
+
+
+func _is_point_inside_radar(pt: Vector2, margin: float = 6.0) -> bool:
+	var r: float = maxf(get_radar_radius() - margin, 4.0)
+	return pt.distance_squared_to(get_radar_center()) <= r * r
+
+
+func _draw_edge_direction_pip(world_screen_pt: Vector2, color: Color, is_vehicle: bool) -> void:
+	var radar_c: Vector2 = get_radar_center()
+	var dir: Vector2 = (world_screen_pt - radar_c)
+	if dir.length_squared() < 0.001:
+		return
+	dir = dir.normalized()
+	var perp: Vector2 = Vector2(-dir.y, dir.x)
+	var tip: Vector2 = radar_c + dir * (get_radar_radius() - 3.5)
+	var pip_len: float = 6.5 if is_vehicle else 4.8
+	var pip_w: float = 3.8 if is_vehicle else 2.6
+	var pts: PackedVector2Array = PackedVector2Array([
+		tip,
+		tip - dir * pip_len - perp * pip_w,
+		tip - dir * pip_len + perp * pip_w,
+	])
+	draw_colored_polygon(pts, Color(color.r, color.g, color.b, 0.85))
+
+
 func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var local_centerline: PackedVector2Array = TrenchGeometry.get_centerline_points()
 	var screen_pts: PackedVector2Array = PackedVector2Array()
@@ -399,9 +557,13 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	for i: int in range(local_centerline.size()):
 		screen_pts[i] = world_xz_to_local(entity.position_xz + local_centerline[i])
 
+	var radar_c: Vector2 = get_radar_center()
+	var clip_r: float = get_radar_radius() - 3.0
+
 	# Russian Armed Forces map symbol for trench: bold zig-zag line + exact equipped firing bays
 	var line_width: float = maxf(2.0, pixels_per_meter * 1.1)
-	draw_polyline(screen_pts, COLOR_TRENCH, line_width, true)
+	for i: int in range(screen_pts.size() - 1):
+		_draw_clipped_line(screen_pts[i], screen_pts[i + 1], radar_c, clip_r, COLOR_TRENCH, line_width)
 
 	var notch_len: float = maxf(4.5, pixels_per_meter * 2.4)
 	var bay_color: Color = Color(0.95, 0.86, 0.54, 0.96)
@@ -410,6 +572,8 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 		var fire_dir_world: Vector2 = bay["fire_dir"] as Vector2
 		var dir_world: Vector2 = bay["dir"] as Vector2
 		var base_pt: Vector2 = world_xz_to_local(entity.position_xz + local_pos)
+		if not _is_point_inside_radar(base_pt, 7.0):
+			continue
 		var tip_pt: Vector2 = world_xz_to_local(entity.position_xz + local_pos + fire_dir_world * 3.0)
 		var fire_screen: Vector2 = (tip_pt - base_pt)
 		if fire_screen.length_squared() < 0.001:
@@ -425,6 +589,8 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 
 func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
+	if not _is_point_inside_radar(center, 10.0):
+		return
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
@@ -453,6 +619,8 @@ func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> v
 
 func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
+	if not _is_point_inside_radar(center, 8.0):
+		return
 	if not entity.is_active:
 		draw_circle(center, 3.5, COLOR_INACTIVE)
 		_draw_inactive_cross(center, 5.0)
@@ -479,15 +647,20 @@ func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 func _draw_destination(entity: TacticalEntityData) -> void:
 	var start_pt: Vector2 = world_xz_to_local(entity.position_xz)
 	var end_pt: Vector2 = world_xz_to_local(entity.destination_xz)
-	draw_line(start_pt, end_pt, COLOR_DESTINATION, 1.5, true)
-	draw_arc(end_pt, 4.0, 0.0, TAU, 14, COLOR_DESTINATION, 1.4, true)
-	draw_line(end_pt + Vector2(-5.5, 0.0), end_pt + Vector2(5.5, 0.0), COLOR_DESTINATION, 1.2)
-	draw_line(end_pt + Vector2(0.0, -5.5), end_pt + Vector2(0.0, 5.5), COLOR_DESTINATION, 1.2)
+	_draw_clipped_line(start_pt, end_pt, get_radar_center(), get_radar_radius() - 3.0, COLOR_DESTINATION, 1.5)
+	if _is_point_inside_radar(end_pt, 6.0):
+		draw_arc(end_pt, 4.0, 0.0, TAU, 14, COLOR_DESTINATION, 1.4, true)
+		draw_line(end_pt + Vector2(-5.5, 0.0), end_pt + Vector2(5.5, 0.0), COLOR_DESTINATION, 1.2)
+		draw_line(end_pt + Vector2(0.0, -5.5), end_pt + Vector2(0.0, 5.5), COLOR_DESTINATION, 1.2)
 
 
 func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
+	if not _is_point_inside_radar(center, 12.0):
+		if entity.is_active:
+			_draw_edge_direction_pip(center, color, true)
+		return
 	var fill_col: Color = Color(color.r, color.g, color.b, 0.22)
 	# Facing direction on rotated radar: ALLY faces world North (-Z), ENEMY faces world South (+Z)
 	var fwd_dir: Vector2 = _get_world_north_screen_dir() if entity.faction == TacticalTypes.Faction.ALLY else -_get_world_north_screen_dir()
@@ -594,6 +767,8 @@ func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_mete
 			if h_radius <= 0.0:
 				continue
 			var center_px: Vector2 = world_xz_to_local(h_pos)
+			if not _is_point_inside_radar(center_px, 8.0):
+				continue
 			var radius_px: float = h_radius * pixels_per_meter
 			draw_circle(center_px, radius_px, COLOR_DETONATION_ZONE_FILL)
 			_draw_dashed_circle(center_px, radius_px, COLOR_DETONATION_ZONE_BORDER, 1.2, 16)
@@ -615,14 +790,23 @@ func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_mete
 		for wp: Vector2 in path:
 			pts.append(world_xz_to_local(wp))
 
+		var radar_c: Vector2 = get_radar_center()
+		var clip_r: float = get_radar_radius() - 3.0
 		if pts.size() >= 2:
-			draw_polyline(pts, line_color, 1.4, true)
-			draw_circle(pts[pts.size() - 1], 2.6, line_color)
+			for pi: int in range(pts.size() - 1):
+				_draw_clipped_line(pts[pi], pts[pi + 1], radar_c, clip_r, line_color, 1.4)
+			var last_pt: Vector2 = pts[pts.size() - 1]
+			if _is_point_inside_radar(last_pt, 5.0):
+				draw_circle(last_pt, 2.6, line_color)
 
 
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
+	if not _is_point_inside_radar(center, 10.0):
+		if entity.is_active:
+			_draw_edge_direction_pip(center, color, false)
+		return
 	var fwd_dir: Vector2 = _get_world_north_screen_dir() if entity.faction == TacticalTypes.Faction.ALLY else -_get_world_north_screen_dir()
 	var right_dir: Vector2 = Vector2(-fwd_dir.y, fwd_dir.x)
 	var role: TacticalTypes.SoldierRole = entity.soldier_role
@@ -732,6 +916,8 @@ func _draw_hp_bar(center: Vector2, width: float, height: float, ratio: float) ->
 
 
 func _draw_active_tracers() -> void:
+	var radar_c: Vector2 = get_radar_center()
+	var clip_r: float = get_radar_radius() - 3.0
 	for entry: Dictionary in _active_tracers:
 		var ttl: float = float(entry["ttl"])
 		var max_ttl: float = maxf(float(entry["max_ttl"]), 0.001)
@@ -740,8 +926,8 @@ func _draw_active_tracers() -> void:
 		var col: Color = Color(base_col.r, base_col.g, base_col.b, alpha * 0.90)
 		var p0: Vector2 = world_xz_to_local(entry["from_xz"] as Vector2)
 		var p1: Vector2 = world_xz_to_local(entry["to_xz"] as Vector2)
-		draw_line(p0, p1, col, 1.5, true)
-		if bool(entry["hit"]):
+		_draw_clipped_line(p0, p1, radar_c, clip_r, col, 1.5)
+		if bool(entry["hit"]) and _is_point_inside_radar(p1, 5.0):
 			draw_circle(p1, 2.4, col)
 
 
@@ -789,6 +975,8 @@ func _draw_inactive_cross(center: Vector2, half_extent: float) -> void:
 
 func _draw_selection_frame(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
+	if not _is_point_inside_radar(center, 6.0):
+		return
 	var half_extent: Vector2 = Vector2(12.0, 12.0)
 	if DeploymentRules.is_vehicle_type(entity.entity_type):
 		half_extent = Vector2(22.0, 15.0) if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK else Vector2(19.0, 14.0)
@@ -841,8 +1029,7 @@ func _handle_left_click(click_pos: Vector2) -> void:
 			_battle_state.clear_selection()
 		return
 
-	var map_rect: Rect2 = get_map_rect()
-	if not map_rect.has_point(click_pos):
+	if not _is_point_inside_radar(click_pos, 0.0):
 		return
 
 	var map_size: Vector2 = _get_map_size_xz()
@@ -867,8 +1054,7 @@ func _handle_right_click(click_pos: Vector2) -> void:
 	if placement_tool != DeploymentRules.PlacementTool.SELECT:
 		return
 
-	var map_rect: Rect2 = get_map_rect()
-	if not map_rect.has_point(click_pos):
+	if not _is_point_inside_radar(click_pos, 0.0):
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
@@ -893,6 +1079,8 @@ func _find_closest_entity_id(click_pos: Vector2) -> int:
 		if not _is_entity_visible(entity):
 			continue
 		var screen_pos: Vector2 = world_xz_to_local(entity.position_xz)
+		if not _is_point_inside_radar(screen_pos, 4.0):
+			continue
 		var dist: float = click_pos.distance_to(screen_pos)
 		if dist <= best_dist:
 			best_dist = dist
