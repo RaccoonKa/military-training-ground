@@ -43,7 +43,7 @@ func _ready() -> void:
 	_tracers_root = Node3D.new()
 	_tracers_root.name = "TracersRoot"
 	add_child(_tracers_root)
-	_rebuild_ground(Vector2(260.0, 260.0), Vector2(130.0, 158.0))
+	_rebuild_ground(Vector2(260.0, 260.0), Vector2(130.0, 190.0))
 
 
 func _process(delta: float) -> void:

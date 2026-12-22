@@ -14,7 +14,7 @@ const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + 0.38
 const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.45
 
 var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
-var _trench_pos_xz: Vector2 = Vector2(130.0, 158.0)
+var _trench_pos_xz: Vector2 = Vector2(130.0, 190.0)
 var _hills: Array[Dictionary] = []
 var _terrain_mesh_instance: MeshInstance3D = null
 

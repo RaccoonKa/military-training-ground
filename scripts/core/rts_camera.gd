@@ -10,9 +10,9 @@ const ROTATE_SPEED: float = 1.6
 const MMB_ROTATE_SENSITIVITY: float = 0.005
 const BOUNDS_MARGIN: float = 18.0
 
-@export var default_focus_xz: Vector2 = Vector2(138.0, 165.0)
-@export var default_zoom: float = 112.0
-@export var pitch_degrees: float = -50.0
+@export var default_focus_xz: Vector2 = Vector2(132.0, 184.0)
+@export var default_zoom: float = 122.0
+@export var pitch_degrees: float = -48.0
 
 @onready var camera_pivot: Node3D = $CameraPivot
 @onready var camera: Camera3D = $CameraPivot/Camera3D
