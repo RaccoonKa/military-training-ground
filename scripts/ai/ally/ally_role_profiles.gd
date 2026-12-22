@@ -92,6 +92,8 @@ static func get_detection_radius(
 	role: TacticalTypes.SoldierRole,
 	entity_type: TacticalTypes.EntityType
 ) -> float:
+	if entity_type == TacticalTypes.EntityType.VEHICLE_TANK:
+		return 48.0
 	if entity_type == TacticalTypes.EntityType.VEHICLE_BTR or entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
 		return VEHICLE_DETECTION_RADIUS
 	return get_profile(role).detection_radius
@@ -109,6 +111,7 @@ static func score_target(
 	var is_armor: bool = (
 		target.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
 		or target.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+		or target.entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
 
 	var value_score: float = 30.0

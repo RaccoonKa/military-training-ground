@@ -200,7 +200,7 @@ func _find_closest_detected_enemy(
 			continue
 		if entity.faction != TacticalTypes.Faction.ENEMY or not entity.is_detected:
 			continue
-		if entity.entity_type != TacticalTypes.EntityType.SOLDIER and entity.entity_type != TacticalTypes.EntityType.VEHICLE_BTR and entity.entity_type != TacticalTypes.EntityType.VEHICLE_BMP:
+		if entity.entity_type != TacticalTypes.EntityType.SOLDIER and not VehicleProfiles.is_vehicle(entity.entity_type):
 			continue
 		var d: float = origin.distance_to(entity.position_xz)
 		if d < best_dist:

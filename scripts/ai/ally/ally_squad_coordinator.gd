@@ -392,6 +392,7 @@ func _is_vehicle(entity_type: TacticalTypes.EntityType) -> bool:
 	return (
 		entity_type == TacticalTypes.EntityType.VEHICLE_BTR
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+		or entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
 
 

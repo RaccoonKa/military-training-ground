@@ -9,6 +9,7 @@ enum WeaponKind {
 	SNIPER_RIFLE,
 	AUTOCANNON_BTR,
 	AUTOCANNON_BMP,
+	TANK_CANNON,
 }
 
 
@@ -60,6 +61,21 @@ static func get_profile_for_entity(entity: TacticalEntityData) -> WeaponProfile:
 		p.tracer_color = Color(1.0, 0.62, 0.22, 1.0)
 		p.is_explosive = true
 		p.burst_visual_count = 2
+		return p
+
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK:
+		p.weapon_kind = WeaponKind.TANK_CANNON
+		p.display_name = "125-мм 2А46 (Танк)"
+		p.max_range = 76.0
+		p.min_range = 0.0
+		p.fire_cooldown = 2.6
+		p.damage = 140.0
+		p.base_hit_chance = 0.68
+		p.armor_multiplier = 1.35
+		p.infantry_multiplier = 0.85
+		p.tracer_color = Color(1.0, 0.48, 0.12, 1.0)
+		p.is_explosive = true
+		p.burst_visual_count = 1
 		return p
 
 	if entity.entity_type != TacticalTypes.EntityType.SOLDIER:
@@ -139,5 +155,7 @@ static func get_tracer_color_for_kind(kind: WeaponKind) -> Color:
 			return Color(0.98, 0.78, 0.30, 1.0)
 		WeaponKind.AUTOCANNON_BMP:
 			return Color(1.0, 0.62, 0.22, 1.0)
+		WeaponKind.TANK_CANNON:
+			return Color(1.0, 0.48, 0.12, 1.0)
 		_:
 			return Color(1.0, 0.90, 0.48, 1.0)

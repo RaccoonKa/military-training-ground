@@ -3,6 +3,7 @@ extends RefCounted
 
 const BTR_MAX_SPEED: float = 7.5
 const BMP_MAX_SPEED: float = 6.5
+const TANK_MAX_SPEED: float = 5.6
 
 
 class VehicleProfile extends RefCounted:
@@ -25,6 +26,7 @@ static func is_vehicle(entity_type: TacticalTypes.EntityType) -> bool:
 	return (
 		entity_type == TacticalTypes.EntityType.VEHICLE_BTR
 		or entity_type == TacticalTypes.EntityType.VEHICLE_BMP
+		or entity_type == TacticalTypes.EntityType.VEHICLE_TANK
 	)
 
 
@@ -46,6 +48,17 @@ static func get_profile(entity_type: TacticalTypes.EntityType) -> VehicleProfile
 			p.wire_weight = 3.5
 			p.mine_weight = 100.0
 			p.trench_weight = 120.0
+		TacticalTypes.EntityType.VEHICLE_TANK:
+			p.max_speed = TANK_MAX_SPEED
+			p.support_offset_z = 26.0
+			p.danger_distance = 24.0
+			p.retreat_distance = 32.0
+			p.flank_shift_enabled = false
+			p.obstacle_margin = 2.4
+			p.wire_weight = 2.0
+			p.mine_weight = 100.0
+			p.trench_weight = 120.0
+			p.detection_radius = 48.0
 		_:
 			p.max_speed = BTR_MAX_SPEED
 			p.support_offset_z = 16.0

@@ -721,11 +721,7 @@ func _get_base_speed(entity_type: TacticalTypes.EntityType) -> float:
 
 
 func _is_movable_unit(entity: TacticalEntityData) -> bool:
-	return (
-		entity.entity_type == TacticalTypes.EntityType.SOLDIER
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BTR
-		or entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP
-	)
+	return entity.entity_type == TacticalTypes.EntityType.SOLDIER or VehicleProfiles.is_vehicle(entity.entity_type)
 
 
 func _get_map_size_xz() -> Vector2:
