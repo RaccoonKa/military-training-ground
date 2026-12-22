@@ -348,10 +348,33 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	for i: int in range(local_centerline.size()):
 		screen_pts[i] = world_xz_to_local(entity.position_xz + local_centerline[i])
 
-	var outer_width: float = maxf(3.0 * pixels_per_meter, 5.0)
-	var inner_width: float = maxf(1.6 * pixels_per_meter, 2.5)
-	draw_polyline(screen_pts, COLOR_TRENCH, outer_width, true)
-	draw_polyline(screen_pts, Color(0.08, 0.12, 0.09, 0.92), inner_width, true)
+	# Russian Armed Forces map symbol for trench: bold zig-zag line with forward firing notches (facing enemy -Z)
+	var line_width: float = maxf(2.0, pixels_per_meter * 1.1)
+	draw_polyline(screen_pts, COLOR_TRENCH, line_width, true)
+
+	var notch_len: float = maxf(4.2, pixels_per_meter * 2.2)
+	var notch_step_px: float = maxf(8.5, pixels_per_meter * 6.0)
+	for i: int in range(screen_pts.size() - 1):
+		var a: Vector2 = screen_pts[i]
+		var b: Vector2 = screen_pts[i + 1]
+		var seg_vec: Vector2 = b - a
+		var seg_len: float = seg_vec.length()
+		if seg_len < 3.0:
+			continue
+		var dir: Vector2 = seg_vec / seg_len
+		# Pick perpendicular normal pointing toward the enemy (-Y on screen = -Z in world)
+		var normal: Vector2 = Vector2(-dir.y, dir.x)
+		if normal.y > 0.0:
+			normal = -normal
+		var count: int = maxi(1, int(floor(seg_len / notch_step_px)))
+		for k: int in range(count):
+			var t: float = (float(k) + 0.5) / float(count)
+			var base_pt: Vector2 = a.lerp(b, t)
+			var tip_pt: Vector2 = base_pt + normal * notch_len
+			draw_line(base_pt, tip_pt, COLOR_TRENCH, 1.4, true)
+			# Small T-tick for firing bay
+			var wing: Vector2 = dir * 1.8
+			draw_line(tip_pt - wing, tip_pt + wing, COLOR_TRENCH, 1.2, true)
 
 
 func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -359,17 +382,19 @@ func _draw_barbed_wire(entity: TacticalEntityData, pixels_per_meter: float) -> v
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
-		draw_arc(center, radius_px, 0.0, TAU, 28, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.50), 1.0)
+		draw_arc(center, radius_px, 0.0, TAU, 28, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.42), 1.0)
 
-	var half_w: float = maxf(entity.effect_radius * pixels_per_meter * 0.85, 10.0)
-	var cross_r: float = 3.2
-	for i: int in range(3):
-		var t: float = float(i) / 2.0
-		var cx: float = center.x - half_w + t * half_w * 2.0
+	# Russian Armed Forces barbed wire symbol: horizontal line of staggered X crosses
+	var half_w: float = maxf(entity.effect_radius * pixels_per_meter * 0.95, 11.0)
+	var cross_r: float = 3.4
+	draw_line(Vector2(center.x - half_w - 2.0, center.y), Vector2(center.x + half_w + 2.0, center.y), Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.65), 1.0)
+	var crosses: int = 4
+	for i: int in range(crosses):
+		var t: float = float(i) / float(crosses - 1)
+		var cx: float = lerpf(center.x - half_w, center.x + half_w, t)
 		var pt: Vector2 = Vector2(cx, center.y)
-		draw_line(pt + Vector2(-cross_r, -cross_r), pt + Vector2(cross_r, cross_r), COLOR_ENGINEERING, 1.5)
-		draw_line(pt + Vector2(-cross_r, cross_r), pt + Vector2(cross_r, -cross_r), COLOR_ENGINEERING, 1.5)
-	draw_line(Vector2(center.x - half_w, center.y), Vector2(center.x + half_w, center.y), COLOR_ENGINEERING, 1.0)
+		draw_line(pt + Vector2(-cross_r, -cross_r), pt + Vector2(cross_r, cross_r), COLOR_ENGINEERING, 1.6, true)
+		draw_line(pt + Vector2(-cross_r, cross_r), pt + Vector2(cross_r, -cross_r), COLOR_ENGINEERING, 1.6, true)
 
 
 func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
@@ -382,11 +407,19 @@ func _draw_mine(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	if entity.effect_radius > 0.0:
 		var radius_px: float = entity.effect_radius * pixels_per_meter
 		draw_circle(center, radius_px, COLOR_ENGINEERING_FILL)
-		_draw_dashed_circle(center, radius_px, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.65), 1.0, 14)
+		_draw_dashed_circle(center, radius_px, Color(COLOR_ENGINEERING.r, COLOR_ENGINEERING.g, COLOR_ENGINEERING.b, 0.58), 1.0, 14)
 
-	draw_circle(center, 4.0, COLOR_ENGINEERING)
-	draw_line(center + Vector2(-2.5, -2.5), center + Vector2(2.5, 2.5), COLOR_LABEL_DARK, 1.4)
-	draw_line(center + Vector2(-2.5, 2.5), center + Vector2(2.5, -2.5), COLOR_LABEL_DARK, 1.4)
+	# Russian Armed Forces mine symbol: circle with center dot and 4 diagonal fuze prongs
+	var r: float = 4.2
+	draw_circle(center, r, Color(0.04, 0.08, 0.06, 0.9))
+	draw_arc(center, r, 0.0, TAU, 16, COLOR_ENGINEERING, 1.6, true)
+	draw_circle(center, 1.5, COLOR_ENGINEERING)
+	var prong_in: float = r - 0.4
+	var prong_out: float = r + 3.2
+	for k: int in range(4):
+		var ang: float = PI * 0.25 + float(k) * (PI * 0.5)
+		var d: Vector2 = Vector2(cos(ang), sin(ang))
+		draw_line(center + d * prong_in, center + d * prong_out, COLOR_ENGINEERING, 1.5, true)
 
 
 func _draw_destination(entity: TacticalEntityData) -> void:
@@ -401,24 +434,93 @@ func _draw_destination(entity: TacticalEntityData) -> void:
 func _draw_vehicle(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var is_tank: bool = entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK
-	var half_size: Vector2 = Vector2(18.0, 10.5) if is_tank else Vector2(15.0, 9.5)
-	var rect: Rect2 = Rect2(center - half_size, half_size * 2.0)
+	var fill_col: Color = Color(color.r, color.g, color.b, 0.22)
+	# Facing direction on radar: ALLY faces up (-Y / north), ENEMY faces down (+Y / south)
+	var fwd: float = -1.0 if entity.faction == TacticalTypes.Faction.ALLY else 1.0
+	var bar_offset_y: float = 13.0
 
-	draw_rect(rect, Color(color.r, color.g, color.b, 0.28), true)
-	draw_rect(rect, color, false, 2.0 if is_tank else 1.8)
-
-	var label_text: String = "БТР"
-	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
-		label_text = "БМП"
-	elif is_tank:
-		label_text = "ТАНК"
-	_draw_centered_text(center, label_text, 9 if is_tank else 10, COLOR_LABEL_LIGHT)
+	if entity.entity_type == TacticalTypes.EntityType.VEHICLE_TANK:
+		# Russian Armed Forces Tank symbol: tracked oval (stadium), central turret dot & long cannon barrel forward with caliber cross-tick
+		var hw: float = 11.5
+		var hh: float = 6.2
+		_draw_stadium_outline(center, hw, hh, fill_col, color, 2.0)
+		draw_circle(center, 3.2, color)
+		var barrel_end: Vector2 = center + Vector2(0.0, fwd * 14.0)
+		draw_line(center, barrel_end, color, 2.2, true)
+		var tick_y: float = center.y + fwd * 10.5
+		draw_line(Vector2(center.x - 3.2, tick_y), Vector2(center.x + 3.2, tick_y), color, 1.6, true)
+		_draw_centered_text(center + Vector2(0.0, -fwd * 10.5), "Т", 8, COLOR_LABEL_LIGHT)
+		bar_offset_y = 16.0
+	elif entity.entity_type == TacticalTypes.EntityType.VEHICLE_BMP:
+		# Russian Armed Forces BMP symbol: pointed hull pentagon (nose toward enemy) + tracked base + autocannon barrel
+		var pts: PackedVector2Array = PackedVector2Array([
+			center + Vector2(-8.5, -fwd * 6.5),
+			center + Vector2(8.5, -fwd * 6.5),
+			center + Vector2(8.5, fwd * 3.0),
+			center + Vector2(0.0, fwd * 8.5),
+			center + Vector2(-8.5, fwd * 3.0),
+		])
+		draw_colored_polygon(pts, fill_col)
+		var closed: PackedVector2Array = pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, color, 1.8, true)
+		# Track oval line along base
+		var track_y: float = center.y - fwd * 8.2
+		draw_line(Vector2(center.x - 7.5, track_y), Vector2(center.x + 7.5, track_y), color, 1.6, true)
+		# 30mm autocannon forward line
+		draw_line(center + Vector2(0.0, fwd * 1.0), center + Vector2(0.0, fwd * 13.0), color, 1.6, true)
+		_draw_centered_text(center + Vector2(0.0, -fwd * 1.5), "БМП", 7, COLOR_LABEL_LIGHT)
+		bar_offset_y = 14.5
+	else:
+		# Russian Armed Forces BTR symbol: wheeled armored carrier rectangle with sloped front & 3 wheels underneath
+		var pts: PackedVector2Array = PackedVector2Array([
+			center + Vector2(-8.5, -fwd * 5.8),
+			center + Vector2(8.5, -fwd * 5.8),
+			center + Vector2(8.5, fwd * 2.8),
+			center + Vector2(4.2, fwd * 6.8),
+			center + Vector2(-4.2, fwd * 6.8),
+			center + Vector2(-8.5, fwd * 2.8),
+		])
+		draw_colored_polygon(pts, fill_col)
+		var closed: PackedVector2Array = pts.duplicate()
+		closed.append(pts[0])
+		draw_polyline(closed, color, 1.8, true)
+		# 3 small wheel circles along rear/bottom edge
+		var wheel_y: float = center.y - fwd * 8.0
+		for wx: float in [-5.5, 0.0, 5.5]:
+			draw_arc(Vector2(center.x + wx, wheel_y), 1.8, 0.0, TAU, 10, color, 1.4, true)
+		# Turret gun line
+		draw_line(center + Vector2(0.0, fwd * 2.5), center + Vector2(0.0, fwd * 11.2), color, 1.4, true)
+		_draw_centered_text(center + Vector2(0.0, -fwd * 0.8), "БТР", 7, COLOR_LABEL_LIGHT)
+		bar_offset_y = 14.5
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 10.0)
 	elif entity.max_hp > 0.0 and entity.hp < entity.max_hp:
-		_draw_hp_bar(center + Vector2(0.0, half_size.y + 4.0), 26.0, 3.0, entity.hp / entity.max_hp)
+		_draw_hp_bar(center + Vector2(0.0, bar_offset_y), 26.0, 3.0, entity.hp / entity.max_hp)
+
+
+func _draw_stadium_outline(
+	center: Vector2,
+	half_w: float,
+	half_h: float,
+	fill_col: Color,
+	stroke_col: Color,
+	width: float
+) -> void:
+	var pts: PackedVector2Array = PackedVector2Array()
+	var straight_half: float = maxf(half_w - half_h, 1.0)
+	var arc_steps: int = 8
+	for i: int in range(arc_steps + 1):
+		var a: float = -PI * 0.5 + float(i) * (PI / float(arc_steps))
+		pts.append(center + Vector2(straight_half + cos(a) * half_h, sin(a) * half_h))
+	for i: int in range(arc_steps + 1):
+		var a: float = PI * 0.5 + float(i) * (PI / float(arc_steps))
+		pts.append(center + Vector2(-straight_half + cos(a) * half_h, sin(a) * half_h))
+	draw_colored_polygon(pts, fill_col)
+	var closed: PackedVector2Array = pts.duplicate()
+	closed.append(pts[0])
+	draw_polyline(closed, stroke_col, width, true)
 
 
 func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_meter: float) -> void:
@@ -460,18 +562,87 @@ func _draw_ai_debug_overlay(entities: Array[TacticalEntityData], pixels_per_mete
 func _draw_soldier(entity: TacticalEntityData) -> void:
 	var center: Vector2 = world_xz_to_local(entity.position_xz)
 	var color: Color = _get_unit_color(entity)
-	var role_code: String = get_role_short_code(entity.soldier_role)
-	var radius: float = 9.0 if role_code.length() >= 2 else 8.5
-	var font_size: int = 8 if role_code.length() >= 2 else 9
+	var fwd: float = -1.0 if entity.faction == TacticalTypes.Faction.ALLY else 1.0
+	var role: TacticalTypes.SoldierRole = entity.soldier_role
 
-	draw_circle(center, radius, color)
-	draw_arc(center, radius, 0.0, TAU, 20, COLOR_LABEL_LIGHT, 1.1, true)
-	_draw_centered_text(center, role_code, font_size, COLOR_LABEL_DARK)
+	# Subtle dark backing disc so Russian tactical line symbols stay ultra-crisp over radar rings
+	draw_circle(center, 7.5, Color(0.02, 0.06, 0.05, 0.72))
+
+	match role:
+		TacticalTypes.SoldierRole.SQUAD_LEADER:
+			# Russian Armed Forces Command Post / Squad Leader pennant flag on staff
+			var base: Vector2 = center + Vector2(-2.5, 5.5)
+			var top: Vector2 = center + Vector2(-2.5, -7.5)
+			draw_circle(base, 2.2, color)
+			draw_line(base, top, color, 1.8, true)
+			var flag_pts: PackedVector2Array = PackedVector2Array([
+				top,
+				top + Vector2(9.5, 2.6),
+				top + Vector2(0.0, 5.2),
+			])
+			draw_colored_polygon(flag_pts, Color(color.r, color.g, color.b, 0.45))
+			draw_polyline(PackedVector2Array([flag_pts[0], flag_pts[1], flag_pts[2], flag_pts[0]]), color, 1.6, true)
+		TacticalTypes.SoldierRole.GRENADIER:
+			# Russian Armed Forces RPG symbol: shaft forward with wide V-chevron warhead & rear exhaust flare
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 7.5)
+			draw_line(tail, tip, color, 1.8, true)
+			draw_line(tip + Vector2(-4.5, -fwd * 4.0), tip, color, 1.8, true)
+			draw_line(tip + Vector2(4.5, -fwd * 4.0), tip, color, 1.8, true)
+			draw_line(tail + Vector2(-2.8, -fwd * 2.0), tail + Vector2(2.8, -fwd * 2.0), color, 1.6, true)
+		TacticalTypes.SoldierRole.MACHINE_GUNNER:
+			# Russian Armed Forces Machine Gun symbol: shaft with bipod legs & cross-bar
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 7.5)
+			draw_line(tail, tip, color, 1.8, true)
+			draw_line(tip + Vector2(-3.8, -fwd * 3.6), tip, color, 1.6, true)
+			draw_line(tip + Vector2(3.8, -fwd * 3.6), tip, color, 1.6, true)
+			draw_line(center + Vector2(-4.5, 0.0), center + Vector2(4.5, 0.0), color, 1.8, true)
+			draw_line(tail + Vector2(-3.0, 0.0), tail + Vector2(3.0, 0.0), color, 1.4, true)
+		TacticalTypes.SoldierRole.SNIPER:
+			# Russian Armed Forces Sniper symbol: long slender arrow with optical scope circle in middle
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.5)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 8.5)
+			draw_line(tail, tip, color, 1.6, true)
+			draw_line(tip + Vector2(-3.0, -fwd * 3.2), tip, color, 1.6, true)
+			draw_line(tip + Vector2(3.0, -fwd * 3.2), tip, color, 1.6, true)
+			draw_arc(center, 3.0, 0.0, TAU, 14, color, 1.5, true)
+		TacticalTypes.SoldierRole.SENIOR_RIFLEMAN:
+			# Senior Rifleman: rifle arrow with twin crossbars
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 5.0)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 7.0)
+			draw_circle(tail, 2.0, color)
+			draw_line(tail, tip, color, 1.7, true)
+			draw_line(tip + Vector2(-3.2, -fwd * 3.0), tip, color, 1.6, true)
+			draw_line(tip + Vector2(3.2, -fwd * 3.0), tip, color, 1.6, true)
+			draw_line(center + Vector2(-3.2, -fwd * 0.5), center + Vector2(3.2, -fwd * 0.5), color, 1.5, true)
+			draw_line(center + Vector2(-2.6, fwd * 1.8), center + Vector2(2.6, fwd * 1.8), color, 1.3, true)
+		TacticalTypes.SoldierRole.GRENADIER_ASSISTANT:
+			# Grenadier Assistant: rifle arrow with small side ammo bar
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 4.8)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 6.5)
+			draw_circle(tail, 2.0, color)
+			draw_line(tail, tip, color, 1.6, true)
+			draw_line(tip + Vector2(-3.0, -fwd * 2.8), tip, color, 1.5, true)
+			draw_line(tip + Vector2(3.0, -fwd * 2.8), tip, color, 1.5, true)
+			draw_rect(Rect2(center + Vector2(2.6, -2.0), Vector2(3.2, 4.0)), color, false, 1.2)
+		TacticalTypes.SoldierRole.DRIVER_MECHANIC, TacticalTypes.SoldierRole.GUNNER_OPERATOR:
+			# Vehicle crew symbol: circle with role code (МВ / ОН)
+			draw_arc(center, 6.2, 0.0, TAU, 18, color, 1.6, true)
+			_draw_centered_text(center, get_role_short_code(role), 7, color)
+		_:
+			# Rifleman (Стрелок): classic Russian Armed Forces rifleman dot + forward arrow
+			var tail: Vector2 = center + Vector2(0.0, -fwd * 4.8)
+			var tip: Vector2 = center + Vector2(0.0, fwd * 6.5)
+			draw_circle(tail, 2.2, color)
+			draw_line(tail, tip, color, 1.7, true)
+			draw_line(tip + Vector2(-3.2, -fwd * 3.2), tip, color, 1.6, true)
+			draw_line(tip + Vector2(3.2, -fwd * 3.2), tip, color, 1.6, true)
 
 	if not entity.is_active:
 		_draw_inactive_cross(center, 7.5)
 	elif entity.max_hp > 0.0 and entity.hp < entity.max_hp:
-		_draw_hp_bar(center + Vector2(0.0, radius + 3.5), 18.0, 2.5, entity.hp / entity.max_hp)
+		_draw_hp_bar(center + Vector2(0.0, 10.5), 18.0, 2.5, entity.hp / entity.max_hp)
 
 
 func _draw_hp_bar(center: Vector2, width: float, height: float, ratio: float) -> void:
