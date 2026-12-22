@@ -22,8 +22,15 @@ const PEBBLE_COUNT: int = 240
 const STUMP_COUNT: int = 48
 const FALLEN_LOG_COUNT: int = 28
 
+const MOUNTAIN_PINE_COUNT: int = 340
+const MOUNTAIN_BIRCH_COUNT: int = 125
+const MOUNTAIN_BUSH_COUNT: int = 130
+const MOUNTAIN_SHRUB_COUNT: int = 240
+const MOUNTAIN_BOULDER_COUNT: int = 95
+
 var _total_prop_instances: int = 0
 var _ruin_count: int = 0
+var _mountain_flora_count: int = 0
 
 
 func rebuild_environment(
@@ -38,6 +45,7 @@ func rebuild_environment(
 
 	_total_prop_instances = 0
 	_ruin_count = 0
+	_mountain_flora_count = 0
 
 	var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 	rng.seed = RANDOM_SEED
@@ -86,6 +94,20 @@ func rebuild_environment(
 		rng, FALLEN_LOG_COUNT, map_size_xz, world_trench, blocked_points, ruin_zones, terrain_field
 	)
 
+	# 3. Populate mountain foothills and slopes up to timberline (0 extra draw calls!)
+	if map_size_xz.x >= 160.0 and terrain_field != null:
+		var m_pines: Array[Transform3D] = _generate_mountain_tree_transforms(rng, MOUNTAIN_PINE_COUNT, map_size_xz, terrain_field, 1.5, 25.5, 0.72)
+		var m_birches: Array[Transform3D] = _generate_mountain_tree_transforms(rng, MOUNTAIN_BIRCH_COUNT, map_size_xz, terrain_field, 1.2, 16.5, 0.58)
+		var m_bushes: Array[Transform3D] = _generate_mountain_bush_transforms(rng, MOUNTAIN_BUSH_COUNT, map_size_xz, terrain_field, 1.0, 15.5, 0.95, 1.95, 0.80, 1.45)
+		var m_shrubs: Array[Transform3D] = _generate_mountain_bush_transforms(rng, MOUNTAIN_SHRUB_COUNT, map_size_xz, terrain_field, 1.2, 29.0, 0.85, 1.75, 0.50, 1.05)
+		var m_boulders: Array[Transform3D] = _generate_mountain_rock_transforms(rng, MOUNTAIN_BOULDER_COUNT, map_size_xz, terrain_field)
+		pine_transforms.append_array(m_pines)
+		birch_transforms.append_array(m_birches)
+		bush_transforms.append_array(m_bushes)
+		shrub_transforms.append_array(m_shrubs)
+		boulder_transforms.append_array(m_boulders)
+		_mountain_flora_count = m_pines.size() + m_birches.size() + m_bushes.size() + m_shrubs.size() + m_boulders.size()
+
 	_spawn_multimesh("PineTrunksMultiMesh", _build_pine_trunk_mesh(), _create_pine_bark_material(), pine_transforms)
 	_spawn_multimesh("PineCanopiesMultiMesh", _build_spruce_boughs_mesh(), _create_spruce_foliage_material(), pine_transforms)
 	_spawn_multimesh("BirchTrunksMultiMesh", _build_birch_trunk_mesh(), _create_birch_bark_material(), birch_transforms)
@@ -120,10 +142,25 @@ func get_ruin_count() -> int:
 	return _ruin_count
 
 
+func get_mountain_flora_count() -> int:
+	return _mountain_flora_count
+
+
 func _sample_ground_y(terrain_field: TerrainField3D, pos: Vector2) -> float:
 	if terrain_field != null:
-		return terrain_field.get_terrain_height(pos.x, pos.y)
+		return terrain_field.sample_mesh_surface_y(pos.x, pos.y)
 	return 0.0
+
+
+func _sample_min_footprint_y(terrain_field: TerrainField3D, pos: Vector2, radius: float) -> float:
+	var min_y: float = _sample_ground_y(terrain_field, pos)
+	if radius <= 0.0 or terrain_field == null:
+		return min_y
+	min_y = minf(min_y, _sample_ground_y(terrain_field, pos + Vector2(radius, 0.0)))
+	min_y = minf(min_y, _sample_ground_y(terrain_field, pos + Vector2(-radius, 0.0)))
+	min_y = minf(min_y, _sample_ground_y(terrain_field, pos + Vector2(0.0, radius)))
+	min_y = minf(min_y, _sample_ground_y(terrain_field, pos + Vector2(0.0, -radius)))
+	return min_y
 
 
 # =============================================================================
@@ -204,7 +241,7 @@ func _build_ruined_buildings(
 
 		var base_y: float = _sample_building_base_y(terrain_field, pos, b_size, yaw)
 		var xform: Transform3D = Transform3D(Basis(Vector3.UP, yaw), Vector3(pos.x, base_y, pos.y))
-		_append_ruined_building_geometry(st_brick, st_rubble, st_wood, xform, b_size, style)
+		_append_ruined_building_geometry(st_brick, st_rubble, st_wood, xform, b_size, style, terrain_field, base_y)
 
 		placed_zones.append({
 			"pos": pos,
@@ -231,23 +268,18 @@ func _sample_building_base_y(
 	b_size: Vector2,
 	yaw: float
 ) -> float:
-	var hw: float = b_size.x * 0.5
-	var hd: float = b_size.y * 0.5
+	var hw: float = b_size.x * 0.5 + 0.6
+	var hd: float = b_size.y * 0.5 + 0.6
 	var c: float = cos(yaw)
 	var s: float = sin(yaw)
-	var offsets: Array[Vector2] = [
-		Vector2.ZERO,
-		Vector2(-hw, -hd),
-		Vector2(hw, -hd),
-		Vector2(-hw, hd),
-		Vector2(hw, hd),
-	]
-	var max_y: float = -1e9
-	for off: Vector2 in offsets:
-		var world_pt: Vector2 = center_xz + Vector2(off.x * c - off.y * s, off.x * s + off.y * c)
-		max_y = maxf(max_y, _sample_ground_y(terrain_field, world_pt))
-	# Anchor floor slightly above highest corner while plinth extends -2.2m underground
-	return max_y - 0.15
+	var min_y: float = 1e9
+	for ix: int in [-1, 0, 1]:
+		for iz: int in [-1, 0, 1]:
+			var off: Vector2 = Vector2(float(ix) * hw, float(iz) * hd)
+			var world_pt: Vector2 = center_xz + Vector2(off.x * c - off.y * s, off.x * s + off.y * c)
+			min_y = minf(min_y, _sample_ground_y(terrain_field, world_pt))
+	# Anchor building strictly to the lowest corner of its footprint so no wall or plinth ever floats!
+	return min_y + 0.06
 
 
 func _append_ruined_building_geometry(
@@ -256,14 +288,16 @@ func _append_ruined_building_geometry(
 	st_wood: SurfaceTool,
 	xform: Transform3D,
 	b_size: Vector2,
-	style: int
+	style: int,
+	terrain_field: TerrainField3D,
+	base_y: float
 ) -> void:
 	var hw: float = b_size.x * 0.5
 	var hd: float = b_size.y * 0.5
 	var wt: float = 0.48 # Wall thickness
 
-	# Recessed concrete foundation & interior floor slab (extends -2.2m down so never floats on hills)
-	_append_box_xform(st_rubble, xform, Vector3(0.0, -1.0, 0.0), Vector3(b_size.x + 0.7, 2.25, b_size.y + 0.7))
+	# Deep concrete foundation plinth extending down -3.8m so every slope edge is solidly embedded
+	_append_box_xform(st_rubble, xform, Vector3(0.0, -1.85, 0.0), Vector3(b_size.x + 0.8, 3.95, b_size.y + 0.8))
 
 	if style == 0:
 		# Style 0: Ruined rural brick house with window openings, doorway, and jagged broken roof gable
@@ -297,9 +331,9 @@ func _append_ruined_building_geometry(
 		_append_tilted_beam(st_wood, xform, Vector3(hw * 0.45, 2.8, -hd + 0.3), Vector3(hw * 0.75, 0.40, 0.8), 0.22)
 
 		# Rubble piles & fallen concrete slab inside/outside
-		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.45, 0.15, 0.2), Vector3(3.2, 1.15, 2.8), 0.3)
-		_append_rubble_mound(st_rubble, xform, Vector3(hw + 1.3, 0.05, 0.4), Vector3(2.4, 0.80, 2.2), -0.4)
-		_append_rubble_mound(st_rubble, xform, Vector3(-0.3, 0.12, hd + 1.1), Vector3(2.6, 0.72, 1.9), 0.6)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.45, 0.15, 0.2), Vector3(3.2, 1.15, 2.8), 0.3, terrain_field, base_y, false)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw + 1.3, 0.05, 0.4), Vector3(2.4, 0.80, 2.2), -0.4, terrain_field, base_y, true)
+		_append_rubble_mound(st_rubble, xform, Vector3(-0.3, 0.12, hd + 1.1), Vector3(2.6, 0.72, 1.9), 0.6, terrain_field, base_y, true)
 		_append_tilted_slab(st_rubble, xform, Vector3(-hw * 0.35, 1.25, -hd * 0.2), Vector3(3.8, 0.28, 3.2), Vector3(0.42, 0.12, -0.18))
 
 	elif style == 1:
@@ -325,9 +359,9 @@ func _append_ruined_building_geometry(
 		# Timber joists & rubble mounds
 		_append_tilted_beam(st_wood, xform, Vector3(-hw + 0.3, 3.7, -hd * 0.2), Vector3(-0.8, 0.5, hd * 0.4), 0.26)
 		_append_tilted_beam(st_wood, xform, Vector3(hw - 0.3, 3.2, -hd * 0.4), Vector3(1.1, 0.45, 0.5), 0.24)
-		_append_rubble_mound(st_rubble, xform, Vector3(0.2, 0.18, -0.5), Vector3(4.0, 1.25, 3.2), 0.2)
-		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.1, 0.05, hd * 0.45), Vector3(2.6, 0.85, 2.4), 0.7)
-		_append_rubble_mound(st_rubble, xform, Vector3(0.8, 0.08, hd + 1.4), Vector3(3.1, 0.78, 2.2), -0.5)
+		_append_rubble_mound(st_rubble, xform, Vector3(0.2, 0.18, -0.5), Vector3(4.0, 1.25, 3.2), 0.2, terrain_field, base_y, false)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.1, 0.05, hd * 0.45), Vector3(2.6, 0.85, 2.4), 0.7, terrain_field, base_y, true)
+		_append_rubble_mound(st_rubble, xform, Vector3(0.8, 0.08, hd + 1.4), Vector3(3.1, 0.78, 2.2), -0.5, terrain_field, base_y, true)
 
 	elif style == 3:
 		# Style 3: Ruined 2-story brick house (ground floor + broken 2nd-floor slab + upper windows)
@@ -361,9 +395,9 @@ func _append_ruined_building_geometry(
 		_append_tilted_beam(st_wood, xform, Vector3(hw * 0.25, f2_y + 2.4, -hd + 0.3), Vector3(hw * 0.55, 0.45, hd * 0.35), 0.24)
 
 		# Rubble heaps inside breached bay and outside walls
-		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.42, 0.18, hd * 0.35), Vector3(4.2, 1.45, 3.6), 0.35)
-		_append_rubble_mound(st_rubble, xform, Vector3(hw + 1.4, 0.08, hd * 0.25), Vector3(2.9, 0.95, 2.8), -0.4)
-		_append_rubble_mound(st_rubble, xform, Vector3(0.4, 0.12, hd + 1.3), Vector3(3.2, 0.85, 2.2), 0.5)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.42, 0.18, hd * 0.35), Vector3(4.2, 1.45, 3.6), 0.35, terrain_field, base_y, false)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw + 1.4, 0.08, hd * 0.25), Vector3(2.9, 0.95, 2.8), -0.4, terrain_field, base_y, true)
+		_append_rubble_mound(st_rubble, xform, Vector3(0.4, 0.12, hd + 1.3), Vector3(3.2, 0.85, 2.2), 0.5, terrain_field, base_y, true)
 
 	elif style == 4:
 		# Style 4: Ruined 2-story corner command post / watch house
@@ -389,8 +423,8 @@ func _append_ruined_building_geometry(
 		_append_tilted_slab(st_rubble, xform, Vector3(-hw * 0.38, 1.65, hd * 0.22), Vector3(3.9, 0.28, 3.5), Vector3(-0.46, 0.20, 0.34))
 		_append_tilted_beam(st_wood, xform, Vector3(hw - 0.3, f2_y + 2.9, -hd * 0.4), Vector3(-0.6, f2_y + 0.2, 0.6), 0.24)
 		_append_tilted_beam(st_wood, xform, Vector3(hw * 0.2, f2_y + 2.8, -hd + 0.3), Vector3(-hw * 0.4, 0.45, hd * 0.3), 0.22)
-		_append_rubble_mound(st_rubble, xform, Vector3(-hw * 0.45, 0.18, hd * 0.42), Vector3(3.6, 1.35, 3.2), -0.3)
-		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.2, 0.08, hd * 0.30), Vector3(2.5, 0.85, 2.4), 0.5)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw * 0.45, 0.18, hd * 0.42), Vector3(3.6, 1.35, 3.2), -0.3, terrain_field, base_y, false)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 1.2, 0.08, hd * 0.30), Vector3(2.5, 0.85, 2.4), 0.5, terrain_field, base_y, true)
 
 	else:
 		# Style 2: Compact ruined brick checkpoint / watch house
@@ -402,8 +436,8 @@ func _append_ruined_building_geometry(
 
 		_append_tilted_beam(st_wood, xform, Vector3(-hw * 0.5, 3.2, -hd + 0.3), Vector3(0.4, 0.4, 1.2), 0.22)
 		_append_tilted_slab(st_rubble, xform, Vector3(hw * 0.25, 0.85, 0.2), Vector3(3.2, 0.28, 2.8), Vector3(0.35, 0.30, -0.26))
-		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.55, 0.14, hd * 0.45), Vector3(2.8, 0.95, 2.4), 0.4)
-		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 0.9, 0.04, -0.3), Vector3(2.1, 0.68, 2.0), -0.3)
+		_append_rubble_mound(st_rubble, xform, Vector3(hw * 0.55, 0.14, hd * 0.45), Vector3(2.8, 0.95, 2.4), 0.4, terrain_field, base_y, false)
+		_append_rubble_mound(st_rubble, xform, Vector3(-hw - 0.9, 0.04, -0.3), Vector3(2.1, 0.68, 2.0), -0.3, terrain_field, base_y, true)
 
 
 func _append_wall_with_window(
@@ -440,11 +474,20 @@ func _append_rubble_mound(
 	xform: Transform3D,
 	local_center: Vector3,
 	mound_size: Vector3,
-	rot_y: float
+	rot_y: float,
+	terrain_field: TerrainField3D,
+	base_y: float,
+	snap_to_ground: bool
 ) -> void:
-	# Irregular faceted rubble heap built from 3 overlapping skewed blocks
-	var m_xform: Transform3D = xform * Transform3D(Basis(Vector3.UP, rot_y), local_center)
-	_append_box_xform(st, m_xform, Vector3(0.0, mound_size.y * 0.28, 0.0), Vector3(mound_size.x, mound_size.y * 0.56, mound_size.z))
+	var adjusted_center: Vector3 = local_center
+	if snap_to_ground and terrain_field != null:
+		var world_pt: Vector3 = xform * local_center
+		var ground_y: float = _sample_min_footprint_y(terrain_field, Vector2(world_pt.x, world_pt.z), maxf(mound_size.x, mound_size.z) * 0.42)
+		adjusted_center.y = (ground_y - base_y) - 0.10
+
+	# Irregular faceted rubble heap with deep skirt extending underground so slopes never expose undersides
+	var m_xform: Transform3D = xform * Transform3D(Basis(Vector3.UP, rot_y), adjusted_center)
+	_append_box_xform(st, m_xform, Vector3(0.0, mound_size.y * 0.28 - 0.45, 0.0), Vector3(mound_size.x, mound_size.y * 0.56 + 0.90, mound_size.z))
 	_append_box_xform(st, m_xform, Vector3(mound_size.x * 0.14, mound_size.y * 0.55, -mound_size.z * 0.10), Vector3(mound_size.x * 0.58, mound_size.y * 0.52, mound_size.z * 0.62))
 	_append_box_xform(st, m_xform, Vector3(-mound_size.x * 0.22, mound_size.y * 0.40, mound_size.z * 0.18), Vector3(mound_size.x * 0.45, mound_size.y * 0.42, mound_size.z * 0.48))
 
@@ -587,7 +630,7 @@ func _generate_tree_transforms(
 		if not _is_clear_of_ruins(pos, ruin_zones, 2.4):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.65)
 		var scale_xz: float = rng.randf_range(0.80, 1.44)
 		var scale_y: float = rng.randf_range(0.80, 1.50)
 		var yaw: float = rng.randf_range(0.0, TAU)
@@ -595,7 +638,7 @@ func _generate_tree_transforms(
 		var tilt_z: float = rng.randf_range(-0.045, 0.045)
 		var basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tilt_x) * Basis(Vector3.FORWARD, tilt_z)
 		basis = basis.scaled(Vector3(scale_xz, scale_y, scale_xz))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.15, pos.y)))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.12, pos.y)))
 
 	return result
 
@@ -624,13 +667,13 @@ func _generate_bush_transforms(
 		if not _is_clear_of_ruins(pos, ruin_zones, 0.4):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.70)
 		var sx: float = rng.randf_range(min_xz, max_xz)
 		var sy: float = rng.randf_range(min_y, max_y)
 		var sz: float = rng.randf_range(min_xz, max_xz)
 		var yaw: float = rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.06, pos.y)))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.16, pos.y)))
 
 	return result
 
@@ -658,12 +701,12 @@ func _generate_grass_transforms(
 		if not _is_clear_of_ruins(pos, ruin_zones, -0.4):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.45)
 		var sx: float = rng.randf_range(0.75, 1.55)
 		var sy: float = rng.randf_range(0.55, 1.15)
 		var yaw: float = rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sx))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.04, pos.y)))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.12, pos.y)))
 
 	return result
 
@@ -695,13 +738,13 @@ func _generate_rock_transforms(
 		if max_scale > 0.7 and not _is_clear_of_ruins(pos, ruin_zones, 1.8):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
 		var sx: float = rng.randf_range(min_scale, max_scale)
 		var sy: float = rng.randf_range(min_scale * 0.55, max_scale * 0.78)
 		var sz: float = rng.randf_range(min_scale, max_scale)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, maxf(sx, sz) * 0.55)
 		var yaw: float = rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y + sy * 0.15, pos.y)))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - sy * 0.08, pos.y)))
 
 	return result
 
@@ -729,12 +772,12 @@ func _generate_stump_transforms(
 		if not _is_clear_of_ruins(pos, ruin_zones, 1.5):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.40)
 		var s_xz: float = rng.randf_range(0.8, 1.45)
 		var s_y: float = rng.randf_range(0.7, 1.35)
 		var yaw: float = rng.randf_range(0.0, TAU)
 		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(s_xz, s_y, s_xz))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.05, pos.y)))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.10, pos.y)))
 
 	return result
 
@@ -759,13 +802,130 @@ func _generate_fallen_log_transforms(
 		if not _is_clear_of_ruins(pos, ruin_zones, 2.2):
 			continue
 
-		var ground_y: float = _sample_ground_y(terrain_field, pos)
 		var s_len: float = rng.randf_range(0.85, 1.45)
 		var s_rad: float = rng.randf_range(0.80, 1.25)
 		var yaw: float = rng.randf_range(0.0, TAU)
-		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(s_rad, s_rad, s_len))
-		result.append(Transform3D(basis, Vector3(pos.x, ground_y + 0.14 * s_rad, pos.y)))
+		var forward_xz: Vector2 = Vector2(sin(yaw), cos(yaw))
+		var half_len: float = 2.0 * s_len
+		var y_back: float = _sample_ground_y(terrain_field, pos - forward_xz * half_len)
+		var y_fwd: float = _sample_ground_y(terrain_field, pos + forward_xz * half_len)
+		var y_mid: float = _sample_ground_y(terrain_field, pos)
+		var log_pitch: float = -atan2(y_fwd - y_back, half_len * 2.0)
+		var grounded_y: float = minf(y_mid, (y_back + y_fwd) * 0.5) + 0.08 * s_rad
+		var basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, log_pitch)
+		basis = basis.scaled(Vector3(s_rad, s_rad, s_len))
+		result.append(Transform3D(basis, Vector3(pos.x, grounded_y, pos.y)))
 
+	return result
+
+
+func _sample_mountain_ring_point(rng: RandomNumberGenerator, map_size: Vector2) -> Vector2:
+	var outer: float = 78.0
+	var inner_inset: float = 18.0
+	var side: int = rng.randi_range(0, 3)
+	match side:
+		0: # West mountain foothills & slopes
+			return Vector2(rng.randf_range(-outer, inner_inset), rng.randf_range(-outer, map_size.y + outer))
+		1: # East mountain foothills & slopes
+			return Vector2(rng.randf_range(map_size.x - inner_inset, map_size.x + outer), rng.randf_range(-outer, map_size.y + outer))
+		2: # North mountain foothills & slopes
+			return Vector2(rng.randf_range(-outer, map_size.x + outer), rng.randf_range(-outer, inner_inset))
+		_: # South mountain foothills & slopes
+			return Vector2(rng.randf_range(-outer, map_size.x + outer), rng.randf_range(map_size.y - inner_inset, map_size.y + outer))
+
+
+func _generate_mountain_tree_transforms(
+	rng: RandomNumberGenerator,
+	target_count: int,
+	map_size: Vector2,
+	terrain_field: TerrainField3D,
+	min_y: float,
+	max_y: float,
+	max_slope: float
+) -> Array[Transform3D]:
+	var result: Array[Transform3D] = []
+	var attempts: int = 0
+	while result.size() < target_count and attempts < target_count * 18:
+		attempts += 1
+		var pos: Vector2 = _sample_mountain_ring_point(rng, map_size)
+		var h: float = terrain_field.sample_mesh_surface_y(pos.x, pos.y)
+		if h < min_y or h > max_y:
+			continue
+		if terrain_field.sample_mesh_slope(pos.x, pos.y) > max_slope:
+			continue
+		# Thin out naturally approaching timberline
+		var alt_t: float = clampf((h - min_y) / maxf(max_y - min_y, 1.0), 0.0, 1.0)
+		if alt_t > 0.65 and rng.randf() < (alt_t - 0.65) * 1.6:
+			continue
+
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.9)
+		var alt_scale: float = lerpf(1.08, 0.64, alt_t)
+		var scale_xz: float = rng.randf_range(0.78, 1.32) * alt_scale
+		var scale_y: float = rng.randf_range(0.80, 1.38) * alt_scale
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var tilt_x: float = rng.randf_range(-0.04, 0.04)
+		var tilt_z: float = rng.randf_range(-0.04, 0.04)
+		var basis: Basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, tilt_x) * Basis(Vector3.FORWARD, tilt_z)
+		basis = basis.scaled(Vector3(scale_xz, scale_y, scale_xz))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.25, pos.y)))
+	return result
+
+
+func _generate_mountain_bush_transforms(
+	rng: RandomNumberGenerator,
+	target_count: int,
+	map_size: Vector2,
+	terrain_field: TerrainField3D,
+	min_y: float,
+	max_y: float,
+	min_xz: float,
+	max_xz: float,
+	min_h: float,
+	max_h: float
+) -> Array[Transform3D]:
+	var result: Array[Transform3D] = []
+	var attempts: int = 0
+	while result.size() < target_count and attempts < target_count * 16:
+		attempts += 1
+		var pos: Vector2 = _sample_mountain_ring_point(rng, map_size)
+		var h: float = terrain_field.sample_mesh_surface_y(pos.x, pos.y)
+		if h < min_y or h > max_y:
+			continue
+		if terrain_field.sample_mesh_slope(pos.x, pos.y) > 0.85:
+			continue
+
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, 0.85)
+		var sx: float = rng.randf_range(min_xz, max_xz)
+		var sy: float = rng.randf_range(min_h, max_h)
+		var sz: float = rng.randf_range(min_xz, max_xz)
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - 0.24, pos.y)))
+	return result
+
+
+func _generate_mountain_rock_transforms(
+	rng: RandomNumberGenerator,
+	target_count: int,
+	map_size: Vector2,
+	terrain_field: TerrainField3D
+) -> Array[Transform3D]:
+	var result: Array[Transform3D] = []
+	var attempts: int = 0
+	while result.size() < target_count and attempts < target_count * 14:
+		attempts += 1
+		var pos: Vector2 = _sample_mountain_ring_point(rng, map_size)
+		var h: float = terrain_field.sample_mesh_surface_y(pos.x, pos.y)
+		if h < 1.5 or h > 36.0:
+			continue
+
+		var sx: float = rng.randf_range(1.2, 3.2)
+		var sy: float = rng.randf_range(0.8, 2.2)
+		var sz: float = rng.randf_range(1.2, 3.2)
+		var ground_y: float = _sample_min_footprint_y(terrain_field, pos, maxf(sx, sz) * 0.55)
+		var yaw: float = rng.randf_range(0.0, TAU)
+		var basis: Basis = Basis(Vector3.UP, yaw).scaled(Vector3(sx, sy, sz))
+		result.append(Transform3D(basis, Vector3(pos.x, ground_y - sy * 0.14, pos.y)))
 	return result
 
 
@@ -852,6 +1012,8 @@ func _spawn_multimesh(
 func _build_pine_trunk_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Deep underground root collar (-1.6m) so trunks stay firmly grounded even on steep mountain slopes
+	_append_tapered_segment(st, Vector3(0.0, -1.6, 0.0), Vector3(0.0, 0.0, 0.0), 0.44, 0.36, 7)
 	_append_tapered_segment(st, Vector3(0.0, 0.0, 0.0), Vector3(0.04, 1.4, 0.02), 0.36, 0.24, 7)
 	_append_tapered_segment(st, Vector3(0.04, 1.4, 0.02), Vector3(0.10, 5.2, -0.04), 0.24, 0.16, 7)
 	_append_tapered_segment(st, Vector3(0.10, 5.2, -0.04), Vector3(0.04, 9.2, 0.02), 0.16, 0.05, 6)
@@ -890,6 +1052,8 @@ func _build_spruce_boughs_mesh() -> ArrayMesh:
 func _build_birch_trunk_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# Deep underground root collar (-1.5m) so birches never float on hillsides or foothills
+	_append_tapered_segment(st, Vector3(0.0, -1.5, 0.0), Vector3(0.0, 0.0, 0.0), 0.28, 0.22, 6)
 	_append_tapered_segment(st, Vector3(0.0, 0.0, 0.0), Vector3(-0.08, 2.6, 0.05), 0.22, 0.15, 6)
 	_append_tapered_segment(st, Vector3(-0.08, 2.6, 0.05), Vector3(0.10, 5.6, -0.06), 0.15, 0.10, 6)
 	_append_tapered_segment(st, Vector3(0.10, 5.6, -0.06), Vector3(-0.06, 8.2, 0.04), 0.10, 0.04, 5)
@@ -1009,7 +1173,7 @@ func _build_organic_rock_mesh() -> ArrayMesh:
 func _build_stump_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_tapered_segment(st, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.62, 0.0), 0.34, 0.22, 7)
+	_append_tapered_segment(st, Vector3(0.0, -0.75, 0.0), Vector3(0.0, 0.62, 0.0), 0.38, 0.22, 7)
 	st.generate_normals()
 	return st.commit()
 

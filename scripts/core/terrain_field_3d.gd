@@ -19,6 +19,9 @@ var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
 var _trench_pos_xz: Vector2 = Vector2(130.0, 190.0)
 var _hills: Array[Dictionary] = []
 var _terrain_mesh_instance: MeshInstance3D = null
+var _grid_xs: PackedFloat32Array = PackedFloat32Array()
+var _grid_zs: PackedFloat32Array = PackedFloat32Array()
+var _grid_heights: PackedFloat32Array = PackedFloat32Array()
 
 
 func rebuild_terrain(
@@ -97,6 +100,63 @@ func get_terrain_height(x: float, z: float) -> float:
 
 func get_hill_count() -> int:
 	return _hills.size()
+
+
+func sample_mesh_surface_y(x: float, z: float) -> float:
+	var count_x: int = _grid_xs.size()
+	var count_z: int = _grid_zs.size()
+	if count_x < 2 or count_z < 2 or _grid_heights.size() != count_x * count_z:
+		return get_terrain_height(x, z)
+
+	var ix: int = _find_grid_interval(_grid_xs, x)
+	var iz: int = _find_grid_interval(_grid_zs, z)
+	var x0: float = _grid_xs[ix]
+	var x1: float = _grid_xs[ix + 1]
+	var z0: float = _grid_zs[iz]
+	var z1: float = _grid_zs[iz + 1]
+	var u: float = clampf((x - x0) / maxf(x1 - x0, 0.0001), 0.0, 1.0)
+	var v: float = clampf((z - z0) / maxf(z1 - z0, 0.0001), 0.0, 1.0)
+
+	var i00: int = iz * count_x + ix
+	var y00: float = _grid_heights[i00]
+	var y10: float = _grid_heights[i00 + 1]
+	var y01: float = _grid_heights[i00 + count_x]
+	var y11: float = _grid_heights[i00 + count_x + 1]
+
+	# Exact triangle interpolation matching _build_unified_terrain_mesh diagonal (i00 -> i11)
+	if u >= v:
+		# Triangle (i00, i10, i11): y00 + u*(y10 - y00) + v*(y11 - y10)
+		return y00 + u * (y10 - y00) + v * (y11 - y10)
+	# Triangle (i00, i11, i01): y00 + v*(y01 - y00) + u*(y11 - y01)
+	return y00 + v * (y01 - y00) + u * (y11 - y01)
+
+
+func sample_mesh_slope(x: float, z: float) -> float:
+	var eps: float = 1.5
+	var hx0: float = sample_mesh_surface_y(x - eps, z)
+	var hx1: float = sample_mesh_surface_y(x + eps, z)
+	var hz0: float = sample_mesh_surface_y(x, z - eps)
+	var hz1: float = sample_mesh_surface_y(x, z + eps)
+	var gx: float = (hx1 - hx0) / (2.0 * eps)
+	var gz: float = (hz1 - hz0) / (2.0 * eps)
+	return sqrt(gx * gx + gz * gz)
+
+
+func _find_grid_interval(coords: PackedFloat32Array, value: float) -> int:
+	var n: int = coords.size()
+	if value <= coords[0]:
+		return 0
+	if value >= coords[n - 1]:
+		return n - 2
+	var lo: int = 0
+	var hi: int = n - 2
+	while lo < hi:
+		var mid: int = (lo + hi + 1) >> 1
+		if coords[mid] <= value:
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
 
 
 func _build_hill_definitions() -> void:
@@ -185,6 +245,11 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	var count_x: int = xs.size()
 	var count_z: int = zs.size()
 
+	_grid_xs = xs
+	_grid_zs = zs
+	_grid_heights = PackedFloat32Array()
+	_grid_heights.resize(count_x * count_z)
+
 	var verts: Array[Vector3] = []
 	var colors: Array[Color] = []
 	verts.resize(count_x * count_z)
@@ -212,6 +277,7 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 			var y: float = get_terrain_height(x, z)
 			if inside_trench_cut:
 				y = TRENCH_DEPRESS_Y
+			_grid_heights[idx] = y
 			verts[idx] = Vector3(x, y, z)
 			colors[idx] = _compute_terrain_vertex_color(x, y, z, dist_dug)
 
