@@ -133,6 +133,11 @@ popup/item_0/id = 0
 popup/item_1/text = "ИИ против ИИ"
 popup/item_1/id = 1
 
+[node name="TopSpacer" type="Control" parent="RootMargin/OverlayRoot/TopBarRow"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+
 [node name="ToolsPill" type="PanelContainer" parent="RootMargin/OverlayRoot/TopBarRow"]
 layout_mode = 2
 mouse_filter = 0
@@ -147,21 +152,10 @@ layout_mode = 2
 focus_mode = 0
 text = "Расстановка: Выбор ▾"
 
-[node name="AutoDeployButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox"]
-layout_mode = 2
-focus_mode = 0
-tooltip_text = "Автоматическая расстановка: равные отряды и по 1 случайной технике каждой стороне"
-text = "Авторасстановка"
-
 [node name="ViewMenuButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox"]
 layout_mode = 2
 focus_mode = 0
 text = "Вид ▾"
-
-[node name="TopSpacer" type="Control" parent="RootMargin/OverlayRoot/TopBarRow"]
-layout_mode = 2
-size_flags_horizontal = 3
-mouse_filter = 2
 
 [node name="SquadTogglePill" type="PanelContainer" parent="RootMargin/OverlayRoot/TopBarRow"]
 layout_mode = 2
@@ -175,23 +169,24 @@ text = "Отделение (0) ▾"
 
 [node name="EngineeringDropdown" type="PanelContainer" parent="RootMargin/OverlayRoot"]
 visible = false
+custom_minimum_size = Vector2(340, 0)
 layout_mode = 0
 offset_left = 185.0
 offset_top = 48.0
-offset_right = 515.0
-offset_bottom = 385.0
+offset_right = 530.0
+offset_bottom = 458.0
 mouse_filter = 0
 theme_override_styles/panel = SubResource("StyleBoxFlat_popover")
 
 [node name="EngVBox" type="VBoxContainer" parent="RootMargin/OverlayRoot/EngineeringDropdown"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 7
 
 [node name="EngHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
 theme_override_font_sizes/font_size = 12
-text = "РЕЖИМ КУРСОРА"
+text = "УПРАВЛЕНИЕ И БЫСТРАЯ РАССТАНОВКА"
 
 [node name="ModeSelectButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
@@ -200,6 +195,21 @@ toggle_mode = true
 button_pressed = true
 alignment = 0
 text = "Выбор и приказы (ЛКМ / ПКМ)"
+
+[node name="AutoDeployButton" type="Button" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Равные отряды и по 1 случайной технике каждой стороне (Наши: БТР/Танк · Враг: БМП/БТР/Танк)"
+text = "⚡ Авторасстановка (равные силы)"
+
+[node name="AutoDeployHintLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.78, 0.71, 0.88)
+theme_override_font_sizes/font_size = 11
+text = "Поровну бойцов + по 1 случайной технике обеим сторонам"
+
+[node name="SepAlly" type="HSeparator" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
 
 [node name="AllyHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
@@ -258,6 +268,9 @@ focus_mode = 0
 toggle_mode = true
 text = "Танк (0/1)"
 
+[node name="SepObstacles" type="HSeparator" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
+
 [node name="ObstaclesHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.95, 0.78, 0.36, 1)
@@ -281,6 +294,9 @@ size_flags_horizontal = 3
 focus_mode = 0
 toggle_mode = true
 text = "Проволока (0/2)"
+
+[node name="SepEnemy" type="HSeparator" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
+layout_mode = 2
 
 [node name="EnemyHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/EngineeringDropdown/EngVBox"]
 layout_mode = 2
@@ -400,13 +416,11 @@ text = "СЦЕНАРИЙ"
 layout_mode = 2
 focus_mode = 0
 selected = 0
-item_count = 3
+item_count = 2
 popup/item_0/text = "Пустой полигон (расстановка)"
 popup/item_0/id = 0
 popup/item_1/text = "Базовый сценарий"
 popup/item_1/id = 1
-popup/item_2/text = "Отделение РФ + снайпер (демо)"
-popup/item_2/id = 2
 
 [node name="RightColumn" type="VBoxContainer" parent="RootMargin/OverlayRoot"]
 layout_mode = 1
@@ -495,44 +509,38 @@ layout_mode = 2
 focus_mode = 0
 text = "Удалить"
 
-[node name="RadarDock" type="VBoxContainer" parent="RootMargin/OverlayRoot"]
+[node name="RadarDock" type="Control" parent="RootMargin/OverlayRoot"]
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_top = -292.0
-offset_right = 250.0
+offset_top = -246.0
+offset_right = 246.0
 grow_vertical = 0
 mouse_filter = 2
-theme_override_constants/separation = 4
-
-[node name="RadarHeaderRow" type="HBoxContainer" parent="RootMargin/OverlayRoot/RadarDock"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="RadarHeaderPill" type="PanelContainer" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow"]
-layout_mode = 2
-mouse_filter = 0
-theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
-
-[node name="RadarHeaderHBox" type="HBoxContainer" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill"]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="RadarTitleLabel" type="Label" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.56, 0.86, 0.72, 1)
-theme_override_font_sizes/font_size = 12
-text = "РАДАР"
-
-[node name="MinimapToggleButton" type="Button" parent="RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox"]
-layout_mode = 2
-focus_mode = 0
-text = "Развернуть"
 
 [node name="MinimapView" parent="RootMargin/OverlayRoot/RadarDock" instance=ExtResource("2_minimap")]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
 custom_minimum_size = Vector2(246, 246)
-layout_mode = 2
+
+[node name="MinimapToggleButton" type="Button" parent="RootMargin/OverlayRoot/RadarDock"]
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -22.0
+offset_top = -6.0
+offset_right = 12.0
+offset_bottom = 26.0
+grow_horizontal = 0
+focus_mode = 0
+tooltip_text = "Развернуть / свернуть радар"
+text = "⤢"
 
 [node name="EventToast" type="PanelContainer" parent="RootMargin/OverlayRoot"]
 layout_mode = 1

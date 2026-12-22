@@ -215,13 +215,11 @@ func _draw() -> void:
 	var map_rect: Rect2 = get_map_rect()
 	var map_size: Vector2 = _get_map_size_xz()
 
-	# Circular radar dish background & concentric tactical rings
+	# Circular radar dish background & concentric tactical rings (no square border/grid)
 	draw_circle(center, radius + 3.0, Color(0.02, 0.05, 0.04, 0.85))
 	draw_circle(center, radius, COLOR_RADAR_BG)
 	_draw_radar_sweep(center, radius)
 	_draw_radar_rings_and_spokes(center, radius)
-	_draw_grid(map_rect, map_size)
-	draw_rect(map_rect, COLOR_MAP_BORDER, false, 1.2)
 
 	if _battle_state != null:
 		var pixels_per_meter: float = map_rect.size.x / map_size.x

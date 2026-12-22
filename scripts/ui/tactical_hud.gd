@@ -20,12 +20,12 @@ signal reset_requested()
 @onready var sim_mode_option: OptionButton = $RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox/SimModeOption
 
 @onready var engineering_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/EngineeringMenuButton
-@onready var auto_deploy_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/AutoDeployButton
 @onready var view_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/ViewMenuButton
 @onready var squad_drawer_button: Button = $RootMargin/OverlayRoot/TopBarRow/SquadTogglePill/SquadDrawerButton
 
 @onready var engineering_dropdown: PanelContainer = $RootMargin/OverlayRoot/EngineeringDropdown
 @onready var mode_select_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/ModeSelectButton
+@onready var auto_deploy_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AutoDeployButton
 @onready var ally_header_label: Label = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllyHeaderLabel
 @onready var ally_role_option: OptionButton = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/AllyRoleOption
 @onready var place_ally_soldier_button: Button = $RootMargin/OverlayRoot/EngineeringDropdown/EngVBox/AllySoldierRow/PlaceAllySoldierButton
@@ -57,8 +57,8 @@ signal reset_requested()
 @onready var clear_destination_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/ClearDestinationButton
 @onready var delete_entity_button: Button = $RootMargin/OverlayRoot/RightColumn/CardPanel/CardVBox/CardActionsHBox/DeleteEntityButton
 
-@onready var radar_dock: VBoxContainer = $RootMargin/OverlayRoot/RadarDock
-@onready var minimap_toggle_button: Button = $RootMargin/OverlayRoot/RadarDock/RadarHeaderRow/RadarHeaderPill/RadarHeaderHBox/MinimapToggleButton
+@onready var radar_dock: Control = $RootMargin/OverlayRoot/RadarDock
+@onready var minimap_toggle_button: Button = $RootMargin/OverlayRoot/RadarDock/MinimapToggleButton
 @onready var minimap_view: MinimapView = $RootMargin/OverlayRoot/RadarDock/MinimapView
 @onready var event_toast: PanelContainer = $RootMargin/OverlayRoot/EventToast
 @onready var event_log_label: Label = $RootMargin/OverlayRoot/EventToast/EventLogLabel
@@ -281,6 +281,13 @@ func _apply_modern_button_styles() -> void:
 	var list_bg: StyleBoxFlat = _make_button_box(Color(0.03, 0.055, 0.048, 0.88), Color(0.18, 0.34, 0.27, 0.65))
 	squad_unit_list.add_theme_stylebox_override("panel", list_bg)
 
+	# Highlight AutoDeployButton inside the deployment menu as a clean primary action
+	var auto_normal: StyleBoxFlat = _make_button_box(Color(0.13, 0.34, 0.26, 0.96), Color(0.34, 0.78, 0.58, 0.95))
+	var auto_hover: StyleBoxFlat = _make_button_box(Color(0.18, 0.46, 0.35, 0.98), Color(0.46, 0.92, 0.70, 1.0))
+	auto_deploy_button.add_theme_stylebox_override("normal", auto_normal)
+	auto_deploy_button.add_theme_stylebox_override("hover", auto_hover)
+	auto_deploy_button.add_theme_stylebox_override("pressed", auto_hover)
+
 
 func _make_button_box(bg: Color, border: Color) -> StyleBoxFlat:
 	var box: StyleBoxFlat = StyleBoxFlat.new()
@@ -298,9 +305,10 @@ func _make_button_box(bg: Color, border: Color) -> StyleBoxFlat:
 func _apply_minimap_size() -> void:
 	var target_size: Vector2 = MINIMAP_EXPANDED_SIZE if _is_minimap_expanded else MINIMAP_COMPACT_SIZE
 	minimap_view.custom_minimum_size = target_size
-	radar_dock.offset_top = -(target_size.y + 46.0)
+	radar_dock.offset_top = -target_size.y
 	radar_dock.offset_right = target_size.x
-	minimap_toggle_button.text = "Свернуть" if _is_minimap_expanded else "Развернуть"
+	minimap_toggle_button.text = "⤡" if _is_minimap_expanded else "⤢"
+	minimap_toggle_button.tooltip_text = "Свернуть радар" if _is_minimap_expanded else "Развернуть радар"
 	minimap_view.queue_redraw()
 
 
@@ -463,8 +471,12 @@ func _close_dropdowns() -> void:
 
 func _position_dropdown_under(dropdown: PanelContainer, anchor_btn: Button) -> void:
 	var btn_rect: Rect2 = anchor_btn.get_global_rect()
-	var root_pos: Vector2 = dropdown.get_parent().get_global_rect().position
-	dropdown.position = Vector2(btn_rect.position.x - root_pos.x, btn_rect.end.y - root_pos.y + 8.0)
+	var parent_ctrl: Control = dropdown.get_parent() as Control
+	var root_rect: Rect2 = parent_ctrl.get_global_rect()
+	var drop_w: float = maxf(dropdown.size.x, dropdown.custom_minimum_size.x)
+	var desired_x: float = btn_rect.end.x - root_rect.position.x - drop_w
+	var clamped_x: float = clampf(desired_x, 0.0, maxf(0.0, root_rect.size.x - drop_w))
+	dropdown.position = Vector2(clamped_x, btn_rect.end.y - root_rect.position.y + 8.0)
 
 
 func _refresh_squad_list() -> void:

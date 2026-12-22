@@ -3,7 +3,6 @@ extends Node3D
 
 @export var empty_scenario: ScenarioData = preload("res://data/empty_scenario.tres")
 @export var initial_scenario: ScenarioData = preload("res://data/test_scenario.tres")
-@export var demo_ms_squad_scenario: ScenarioData = preload("res://data/demo_ms_squad.tres")
 
 @onready var battle_state: BattleState = $BattleState
 @onready var simulation: TacticalSimulation = $TacticalSimulation
@@ -54,8 +53,6 @@ func auto_deploy_forces(rng: RandomNumberGenerator = null) -> String:
 func load_scenario_by_index(index: int) -> void:
 	if index == 1 and initial_scenario != null:
 		_active_scenario = initial_scenario
-	elif index == 2 and demo_ms_squad_scenario != null:
-		_active_scenario = demo_ms_squad_scenario
 	else:
 		_active_scenario = empty_scenario if empty_scenario != null else initial_scenario
 	tactical_hud.set_selected_scenario_index(index)
