@@ -14,10 +14,12 @@ signal scenario_selected(scenario_index: int)
 signal auto_deploy_requested()
 signal reset_requested()
 
+@onready var uav_overlay: UavOverlay = $UavOverlay
 @onready var sim_toggle_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimToggleButton
 @onready var sim_reset_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimResetButton
 @onready var sim_status_label: Label = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimStatusLabel
 @onready var sim_mode_option: OptionButton = $RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox/SimModeOption
+@onready var drone_view_button: Button = $RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox/DroneViewButton
 
 @onready var engineering_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/EngineeringMenuButton
 @onready var view_menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/ToolsPill/ToolsHBox/ViewMenuButton
@@ -45,6 +47,7 @@ signal reset_requested()
 @onready var combat_enabled_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/CombatEnabledCheck
 @onready var show_radar_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowRadarCheck
 @onready var show_events_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowEventsCheck
+@onready var show_uav_telemetry_check: CheckBox = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ShowUavTelemetryCheck
 @onready var scenario_option: OptionButton = $RootMargin/OverlayRoot/ViewDropdown/ViewVBox/ScenarioOption
 
 @onready var squad_drawer: PanelContainer = $RootMargin/OverlayRoot/RightColumn/SquadDrawer
@@ -64,6 +67,7 @@ signal reset_requested()
 
 var _battle_state: BattleState = null
 var _simulation: TacticalSimulation = null
+var _camera: RtsCamera = null
 var _is_minimap_expanded: bool = false
 var _event_log_lines: PackedStringArray = PackedStringArray()
 var _active_placement_tool: DeploymentRules.PlacementTool = DeploymentRules.PlacementTool.SELECT
@@ -75,6 +79,7 @@ func _ready() -> void:
 	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
 	sim_mode_option.item_selected.connect(_on_sim_mode_option_selected)
+	drone_view_button.pressed.connect(_on_drone_view_button_pressed)
 	engineering_menu_button.pressed.connect(_on_engineering_menu_pressed)
 	auto_deploy_button.pressed.connect(_on_auto_deploy_pressed)
 	view_menu_button.pressed.connect(_on_view_menu_pressed)
@@ -97,6 +102,7 @@ func _ready() -> void:
 	combat_enabled_check.toggled.connect(_on_combat_enabled_toggled)
 	show_radar_check.toggled.connect(_on_show_radar_toggled)
 	show_events_check.toggled.connect(_on_show_events_toggled)
+	show_uav_telemetry_check.toggled.connect(_on_show_uav_telemetry_toggled)
 	scenario_option.item_selected.connect(_on_scenario_option_selected)
 
 	minimap_toggle_button.pressed.connect(_on_minimap_toggle_pressed)
@@ -111,6 +117,7 @@ func _ready() -> void:
 	set_placement_tool(DeploymentRules.PlacementTool.SELECT)
 	_update_sim_toggle_button()
 	_sync_sim_mode_option()
+	_sync_drone_view_button()
 	_refresh_deployment_limits()
 	clear_event_log()
 	_refresh_selected_card()
@@ -175,8 +182,17 @@ func bind_simulation(simulation: TacticalSimulation) -> void:
 
 
 func bind_camera(camera: RtsCamera) -> void:
+	if _camera != null and is_instance_valid(_camera):
+		if _camera.view_mode_changed.is_connected(_on_camera_view_mode_changed):
+			_camera.view_mode_changed.disconnect(_on_camera_view_mode_changed)
+	_camera = camera
+	if _camera != null and is_instance_valid(_camera):
+		_camera.view_mode_changed.connect(_on_camera_view_mode_changed)
 	if minimap_view != null:
 		minimap_view.bind_camera(camera)
+	if uav_overlay != null:
+		uav_overlay.bind_camera(camera)
+	_sync_drone_view_button()
 
 
 func set_combat_enabled(enabled: bool) -> void:
@@ -255,6 +271,7 @@ func _apply_modern_button_styles() -> void:
 	var standard_buttons: Array[Button] = [
 		sim_reset_button,
 		sim_mode_option,
+		drone_view_button,
 		engineering_menu_button,
 		auto_deploy_button,
 		view_menu_button,
@@ -798,6 +815,35 @@ func _sync_sim_mode_option() -> void:
 		and _simulation.simulation_mode == TacticalSimulation.SimulationMode.AI_VS_AI
 	)
 	sim_mode_option.select(1 if is_ai_vs_ai else 0)
+
+
+func _sync_drone_view_button() -> void:
+	if drone_view_button == null:
+		return
+	var is_fp: bool = (
+		_camera != null
+		and is_instance_valid(_camera)
+		and _camera.get_view_mode() == RtsCamera.ViewMode.FIRST_PERSON
+	)
+	drone_view_button.text = "БПЛА: 1-е лицо" if is_fp else "БПЛА: 3-е лицо"
+	var normal_bg: Color = Color(0.14, 0.28, 0.23, 0.96) if is_fp else Color(0.09, 0.11, 0.105, 0.92)
+	var normal_border: Color = Color(0.36, 0.72, 0.56, 0.92) if is_fp else Color(0.24, 0.30, 0.28, 0.72)
+	drone_view_button.add_theme_stylebox_override("normal", _make_button_box(normal_bg, normal_border))
+
+
+func _on_drone_view_button_pressed() -> void:
+	_close_dropdowns()
+	if _camera != null and is_instance_valid(_camera):
+		_camera.toggle_view_mode()
+
+
+func _on_camera_view_mode_changed(_mode: RtsCamera.ViewMode) -> void:
+	_sync_drone_view_button()
+
+
+func _on_show_uav_telemetry_toggled(toggled_on: bool) -> void:
+	if uav_overlay != null:
+		uav_overlay.set_overlay_enabled(toggled_on)
 
 
 func _on_sim_mode_option_selected(index: int) -> void:

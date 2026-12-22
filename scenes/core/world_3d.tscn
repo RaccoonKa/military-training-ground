@@ -1,9 +1,10 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/world_3d_view.gd" id="1_world"]
 [ext_resource type="Script" path="res://scripts/core/rts_camera.gd" id="2_camera"]
 [ext_resource type="Script" path="res://scripts/core/environment_props_3d.gd" id="3_env_props"]
 [ext_resource type="Script" path="res://scripts/core/terrain_field_3d.gd" id="4_terrain"]
+[ext_resource type="PackedScene" path="res://scenes/props/observer_drone.tscn" id="5_drone"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_sky"]
 sky_top_color = Color(0.38, 0.54, 0.74, 1)
@@ -68,6 +69,8 @@ material_override = SubResource("StandardMaterial3D_dest")
 
 [node name="RtsCamera" type="Node3D" parent="."]
 script = ExtResource("2_camera")
+
+[node name="ObserverDrone" parent="RtsCamera" instance=ExtResource("5_drone")]
 
 [node name="CameraPivot" type="Node3D" parent="RtsCamera"]
 

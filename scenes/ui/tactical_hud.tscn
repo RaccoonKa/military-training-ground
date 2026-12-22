@@ -1,7 +1,8 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/tactical_hud.gd" id="1_hud"]
 [ext_resource type="PackedScene" path="res://scenes/ui/minimap_view.tscn" id="2_minimap"]
+[ext_resource type="Script" path="res://scripts/ui/uav_overlay.gd" id="3_uav"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_pill"]
 content_margin_left = 10.0
@@ -60,6 +61,16 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 script = ExtResource("1_hud")
+
+[node name="UavOverlay" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_uav")
 
 [node name="RootMargin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -132,6 +143,12 @@ popup/item_0/text = "Игрок против ИИ"
 popup/item_0/id = 0
 popup/item_1/text = "ИИ против ИИ"
 popup/item_1/id = 1
+
+[node name="DroneViewButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/ModePill/ModeHBox"]
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Переключить вид с дрона: 3-е / 1-е лицо (клавиша V)"
+text = "БПЛА: 3-е лицо"
 
 [node name="TopSpacer" type="Control" parent="RootMargin/OverlayRoot/TopBarRow"]
 layout_mode = 2
@@ -424,6 +441,12 @@ layout_mode = 2
 focus_mode = 0
 button_pressed = true
 text = "Показывать события"
+
+[node name="ShowUavTelemetryCheck" type="CheckBox" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
+layout_mode = 2
+focus_mode = 0
+button_pressed = true
+text = "Телеметрия БПЛА"
 
 [node name="ScenarioHeaderLabel" type="Label" parent="RootMargin/OverlayRoot/ViewDropdown/ViewVBox"]
 layout_mode = 2
