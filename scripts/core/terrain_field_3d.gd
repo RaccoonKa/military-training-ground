@@ -9,10 +9,10 @@ const VALLEY_CELLS: int = 104
 const MOUNTAIN_MARGIN: float = 95.0
 const MOUNTAIN_EDGE_CELLS: int = 18
 const TRENCH_FINE_STEP: float = 0.85
-const TRENCH_FLATTEN_INNER: float = 5.5
-const TRENCH_FLATTEN_OUTER: float = 16.0
-const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + TrenchGeometry.BERM_TOP_WIDTH * 0.78
-const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.65
+const TRENCH_FLATTEN_INNER: float = 9.5
+const TRENCH_FLATTEN_OUTER: float = 19.0
+const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.58
+const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.45
 const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.55
 
 var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
@@ -262,7 +262,7 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	verts.resize(count_x * count_z)
 	colors.resize(count_x * count_z)
 
-	var strip_polys: Dictionary = TrenchGeometry.build_miter_strip_polys(TRENCH_DEPRESS_HALF_WIDTH, 0.8)
+	var strip_polys: Dictionary = TrenchGeometry.build_miter_strip_polys(TRENCH_DEPRESS_HALF_WIDTH, 1.4)
 	var strip_left: PackedVector2Array = strip_polys["left"] as PackedVector2Array
 	var strip_right: PackedVector2Array = strip_polys["right"] as PackedVector2Array
 

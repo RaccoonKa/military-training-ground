@@ -18,16 +18,15 @@ void fragment() {
 
 	float patch = 0.5 + 0.5 * sin(v_world_pos.x * 0.045) * cos(v_world_pos.z * 0.052);
 	vec3 valley_tint = mix(vec3(0.74, 0.80, 0.66), vec3(0.66, 0.72, 0.56), patch * 0.25);
-	vec3 trench_edge_tint = mix(valley_tint, vec3(0.66, 0.62, 0.50), 0.28);
+	vec3 trench_edge_tint = mix(valley_tint, vec3(0.66, 0.62, 0.50), 0.30);
 	vec3 grass_col = grass_raw * trench_edge_tint;
 
-	float noise = sin(v_world_pos.x * 0.82 + v_world_pos.z * 0.68) * 0.16
-		+ cos(v_world_pos.x * 1.95 - v_world_pos.z * 1.62) * 0.11
-		+ sin(v_world_pos.x * 4.30 + v_world_pos.z * 3.70) * 0.06;
+	float noise = sin(v_world_pos.x * 0.85 + v_world_pos.z * 0.68) * 0.16
+		+ cos(v_world_pos.x * 2.05 - v_world_pos.z * 1.65) * 0.11
+		+ sin(v_world_pos.x * 4.40 + v_world_pos.z * 3.80) * 0.06;
 
-	float grass_weight = smoothstep(0.14, 0.88, COLOR.r + noise);
+	float grass_weight = smoothstep(0.08, 0.82, COLOR.r + noise);
 	ALBEDO = mix(earth_col, grass_col, grass_weight);
-	// Soft organic alpha feathering along outer skirt so no hard polygon line is ever visible
-	ALPHA = smoothstep(1.0, 0.42, COLOR.r + noise * 0.75);
+	ALPHA = smoothstep(0.98, 0.52, COLOR.r + noise * 0.55);
 	ROUGHNESS = 1.0;
 }

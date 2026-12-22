@@ -12,9 +12,9 @@ const WALL_THICKNESS: float = 0.26
 const TRENCH_FLOOR_Y: float = -1.15
 const FIRING_STEP_Y: float = -0.67
 const WALL_TOP_Y: float = 0.14
-const BERM_TOP_WIDTH: float = 0.85
-const BERM_MID_WIDTH: float = 1.35
-const BERM_SLOPE_WIDTH: float = 1.85
+const BERM_TOP_WIDTH: float = 0.58
+const BERM_MID_WIDTH: float = 1.15
+const BERM_SLOPE_WIDTH: float = 1.55
 const MIN_MITER_DENOM: float = 0.42
 const FIRING_BAY_RADIUS: float = 1.65
 const FIRING_BAY_SNAP_RADIUS: float = 1.95
@@ -125,7 +125,11 @@ static func is_point_inside_miter_strip(
 	)
 
 
-static func get_offset_polyline(points: PackedVector2Array, left_offset: float) -> PackedVector2Array:
+static func get_offset_polyline(
+	points: PackedVector2Array,
+	left_offset: float,
+	min_miter_denom: float = MIN_MITER_DENOM
+) -> PackedVector2Array:
 	var count: int = points.size()
 	var result: PackedVector2Array = PackedVector2Array()
 	if count < 2:
@@ -151,7 +155,7 @@ static func get_offset_polyline(points: PackedVector2Array, left_offset: float) 
 				result[i] = points[i] + n_in * left_offset
 			else:
 				var miter_dir: Vector2 = miter_sum.normalized()
-				var denom: float = maxf(n_in.dot(miter_dir), MIN_MITER_DENOM)
+				var denom: float = maxf(n_in.dot(miter_dir), min_miter_denom)
 				result[i] = points[i] + miter_dir * (left_offset / denom)
 
 	return result
