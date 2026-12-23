@@ -215,10 +215,13 @@ func _handle_left_click(screen_pos: Vector2) -> void:
 
 func _handle_right_click(screen_pos: Vector2) -> void:
 	if placement_tool != DeploymentRules.PlacementTool.SELECT:
+		_try_remove_entity_at_screen_pos(screen_pos)
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
 	if selected == null or not selected.is_active or not _is_commandable_ally(selected):
+		if _simulation == null or not _simulation.is_running:
+			_try_remove_entity_at_screen_pos(screen_pos)
 		return
 
 	var ground_hit: Dictionary = _raycast_ground(screen_pos)
@@ -231,6 +234,66 @@ func _handle_right_click(screen_pos: Vector2) -> void:
 	if selected.entity_type == TacticalTypes.EntityType.SOLDIER and terrain_field != null:
 		target_xz = TrenchGeometry.snap_world_point_to_firing_bay(target_xz, terrain_field.get_trench_pos_xz())
 	_battle_state.set_destination(selected.id, target_xz)
+
+
+func _try_remove_entity_at_screen_pos(screen_pos: Vector2) -> bool:
+	var target_id: int = _raycast_removable_entity_id(screen_pos)
+	if target_id == BattleState.NO_SELECTION:
+		return false
+
+	var entity: TacticalEntityData = _battle_state.get_entity(target_id)
+	if entity == null or entity.entity_type == TacticalTypes.EntityType.TRENCH:
+		return false
+
+	var removed_name: String = entity.display_name
+	if _battle_state.remove_entity(entity.id):
+		placement_feedback.emit("Удалено: %s" % removed_name)
+		return true
+	return false
+
+
+func _raycast_removable_entity_id(screen_pos: Vector2) -> int:
+	var cam: Camera3D = rts_camera.get_camera()
+	if cam == null:
+		return BattleState.NO_SELECTION
+
+	var ray_origin: Vector3 = cam.project_ray_origin(screen_pos)
+	var ray_end: Vector3 = ray_origin + cam.project_ray_normal(screen_pos) * RAY_LENGTH
+	var space_state: PhysicsDirectSpaceState3D = get_world_3d().direct_space_state
+
+	# Priority 1: Direct hitbox raycast on units, vehicles, mines, barbed wire (layer 2)
+	var unit_hit: Dictionary = _raycast_areas(space_state, ray_origin, ray_end, LAYER_UNITS)
+	if not unit_hit.is_empty():
+		var hit_id: int = _extract_entity_id(unit_hit)
+		var hit_entity: TacticalEntityData = _battle_state.get_entity(hit_id)
+		if hit_entity != null and hit_entity.entity_type != TacticalTypes.EntityType.TRENCH:
+			return hit_id
+
+	# Priority 2: Ground proximity fallback (helps remove small mines/wire easily from 55m drone altitude)
+	var ground_hit: Dictionary = _raycast_ground(screen_pos)
+	if ground_hit.is_empty():
+		return BattleState.NO_SELECTION
+
+	var hit_point: Vector3 = ground_hit["position"] as Vector3
+	var click_xz: Vector2 = Vector2(hit_point.x, hit_point.z)
+	var best_id: int = BattleState.NO_SELECTION
+	var best_dist: float = 4.5
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		if entity == null or entity.entity_type == TacticalTypes.EntityType.TRENCH:
+			continue
+		var is_hidden_enemy: bool = (
+			entity.faction == TacticalTypes.Faction.ENEMY
+			and not entity.is_detected
+			and not show_undetected
+		)
+		if is_hidden_enemy:
+			continue
+		var dist: float = entity.position_xz.distance_to(click_xz)
+		if dist < best_dist:
+			best_dist = dist
+			best_id = entity.id
+
+	return best_id
 
 
 func _raycast_entity_id(screen_pos: Vector2) -> int:

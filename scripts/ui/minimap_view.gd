@@ -1055,14 +1055,17 @@ func _handle_left_click(click_pos: Vector2) -> void:
 
 
 func _handle_right_click(click_pos: Vector2) -> void:
-	if placement_tool != DeploymentRules.PlacementTool.SELECT:
+	if not _is_point_inside_radar(click_pos, 0.0):
 		return
 
-	if not _is_point_inside_radar(click_pos, 0.0):
+	if placement_tool != DeploymentRules.PlacementTool.SELECT:
+		_try_remove_entity_at_radar_pos(click_pos)
 		return
 
 	var selected: TacticalEntityData = _battle_state.get_entity(_battle_state.selected_entity_id)
 	if selected == null or not selected.is_active or not _is_commandable_ally(selected):
+		if _simulation == null or not _simulation.is_running:
+			_try_remove_entity_at_radar_pos(click_pos)
 		return
 
 	var map_size: Vector2 = _get_map_size_xz()
@@ -1073,6 +1076,35 @@ func _handle_right_click(click_pos: Vector2) -> void:
 				target_xz = TrenchGeometry.snap_world_point_to_firing_bay(target_xz, ent.position_xz)
 				break
 	_battle_state.set_destination(selected.id, target_xz)
+
+
+func _try_remove_entity_at_radar_pos(click_pos: Vector2) -> bool:
+	var best_id: int = BattleState.NO_SELECTION
+	var best_dist: float = CLICK_SELECT_RADIUS_PX
+	for entity: TacticalEntityData in _battle_state.get_all_entities():
+		if entity == null or entity.entity_type == TacticalTypes.EntityType.TRENCH:
+			continue
+		if not _is_entity_visible(entity):
+			continue
+		var screen_pos: Vector2 = world_xz_to_local(entity.position_xz)
+		if not _is_point_inside_radar(screen_pos, 4.0):
+			continue
+		var dist: float = click_pos.distance_to(screen_pos)
+		if dist <= best_dist:
+			best_dist = dist
+			best_id = entity.id
+
+	if best_id == BattleState.NO_SELECTION:
+		return false
+
+	var target: TacticalEntityData = _battle_state.get_entity(best_id)
+	if target == null:
+		return false
+	var removed_name: String = target.display_name
+	if _battle_state.remove_entity(target.id):
+		placement_feedback.emit("Удалено: %s" % removed_name)
+		return true
+	return false
 
 
 func _find_closest_entity_id(click_pos: Vector2) -> int:
