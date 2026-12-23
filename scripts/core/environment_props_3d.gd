@@ -1386,119 +1386,80 @@ func _add_tri_auto_uv(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3) -> vo
 # Lightweight Compatibility Materials
 # =============================================================================
 
-func _create_pine_bark_material() -> StandardMaterial3D:
+func _make_crisp_mat(tex: Texture2D, tint: Color = Color.WHITE, roughness: float = 0.95) -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_BARK_PINE
-	mat.roughness = 0.96
+	mat.albedo_texture = tex
+	mat.albedo_color = tint
+	mat.roughness = roughness
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	return mat
 
 
+func _create_pine_bark_material() -> StandardMaterial3D:
+	return _make_crisp_mat(TEX_BARK_PINE, Color.WHITE, 0.96)
+
+
 func _create_spruce_foliage_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_FOLIAGE_SPRUCE
-	mat.albedo_color = Color(0.60, 0.74, 0.54, 1.0)
+	var mat: StandardMaterial3D = _make_crisp_mat(TEX_FOLIAGE_SPRUCE, Color(0.60, 0.74, 0.54, 1.0), 0.96)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.55
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.96
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
 
 func _create_birch_bark_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_BARK_BIRCH
-	mat.roughness = 0.92
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_BARK_BIRCH, Color.WHITE, 0.92)
 
 
 func _create_birch_foliage_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_FOLIAGE_BIRCH
-	mat.albedo_color = Color(0.84, 0.90, 0.72, 1.0)
+	var mat: StandardMaterial3D = _make_crisp_mat(TEX_FOLIAGE_BIRCH, Color(0.84, 0.90, 0.72, 1.0), 0.94)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.52
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.94
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
 
 func _create_hazel_bush_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_FOLIAGE_BUSH
-	mat.albedo_color = Color(0.76, 0.86, 0.68, 1.0)
+	var mat: StandardMaterial3D = _make_crisp_mat(TEX_FOLIAGE_BUSH, Color(0.76, 0.86, 0.68, 1.0), 0.95)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.42
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.95
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
 
 func _create_shrub_foliage_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_FOLIAGE_SPRUCE
-	mat.albedo_color = Color(0.56, 0.72, 0.48, 1.0)
+	var mat: StandardMaterial3D = _make_crisp_mat(TEX_FOLIAGE_SPRUCE, Color(0.56, 0.72, 0.48, 1.0), 0.96)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.52
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.96
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
 
 func _create_grass_tuft_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_FOLIAGE_BUSH
-	mat.albedo_color = Color(0.72, 0.80, 0.54, 1.0)
+	var mat: StandardMaterial3D = _make_crisp_mat(TEX_FOLIAGE_BUSH, Color(0.72, 0.80, 0.54, 1.0), 0.98)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 	mat.alpha_scissor_threshold = 0.45
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mat.roughness = 0.98
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
 
 func _create_boulder_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_ROCK_MOSSY
-	mat.roughness = 0.96
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_ROCK_MOSSY, Color.WHITE, 0.96)
 
 
 func _create_pebble_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_ROCK_MOSSY
-	mat.albedo_color = Color(0.86, 0.84, 0.80, 1.0)
-	mat.roughness = 0.98
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_ROCK_MOSSY, Color(0.86, 0.84, 0.80, 1.0), 0.98)
 
 
 func _create_fallen_log_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_TRENCH_LOGS
-	mat.albedo_color = Color(0.72, 0.68, 0.62, 1.0)
-	mat.roughness = 0.96
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_TRENCH_LOGS, Color(0.72, 0.68, 0.62, 1.0), 0.96)
 
 
 func _create_ruin_brick_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_RUIN_BRICK
-	mat.roughness = 0.95
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_RUIN_BRICK, Color.WHITE, 0.95)
 
 
 func _create_ruin_rubble_material() -> StandardMaterial3D:
-	var mat: StandardMaterial3D = StandardMaterial3D.new()
-	mat.albedo_texture = TEX_RUIN_RUBBLE
-	mat.roughness = 0.97
-	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
-	return mat
+	return _make_crisp_mat(TEX_RUIN_RUBBLE, Color.WHITE, 0.97)

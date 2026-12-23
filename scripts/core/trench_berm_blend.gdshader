@@ -13,8 +13,15 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 earth_col = texture(earth_tex, v_world_pos.xz * earth_uv_scale).rgb * vec3(0.84, 0.80, 0.72);
-	vec3 grass_raw = texture(grass_tex, v_world_pos.xz * grass_uv_scale).rgb;
+	vec2 rot_xz = vec2(
+		v_world_pos.x * 0.7986 - v_world_pos.z * 0.6018,
+		v_world_pos.x * 0.6018 + v_world_pos.z * 0.7986
+	);
+	vec3 earth_col = texture(earth_tex, v_world_pos.xz * earth_uv_scale, -0.50).rgb * vec3(0.84, 0.80, 0.72);
+	vec3 grass_macro = texture(grass_tex, v_world_pos.xz * grass_uv_scale, -0.55).rgb;
+	vec3 grass_detail = texture(grass_tex, rot_xz * (grass_uv_scale * 2.75), -0.45).rgb;
+	float grass_det_luma = dot(grass_detail, vec3(0.299, 0.587, 0.114));
+	vec3 grass_raw = grass_macro * mix(0.84, 1.18, clamp(grass_det_luma * 1.45, 0.0, 1.0));
 
 	// Exact match to TerrainField3D valley vertex tint around the trench
 	float patch = 0.5 + 0.5 * sin(v_world_pos.x * 0.045) * cos(v_world_pos.z * 0.052);

@@ -3,10 +3,9 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bpccu5tndm6at"
-path.s3tc="res://.godot/imported/strike_fighters_apcifv_pack_4.png-d6596cf6e60d9da7d6f0db9a28215f6e.s3tc.ctex"
+path="res://.godot/imported/strike_fighters_apcifv_pack_4.png-d6596cf6e60d9da7d6f0db9a28215f6e.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
-"vram_texture": true
+"vram_texture": false
 }
 generator_parameters={
 "md5": "a3b54dae8a2a3579ac019d4386040742"
@@ -15,11 +14,11 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/strike_fighters_apcifv_pack_4.png"
-dest_files=["res://.godot/imported/strike_fighters_apcifv_pack_4.png-d6596cf6e60d9da7d6f0db9a28215f6e.s3tc.ctex"]
+dest_files=["res://.godot/imported/strike_fighters_apcifv_pack_4.png-d6596cf6e60d9da7d6f0db9a28215f6e.ctex"]
 
 [params]
 
-compress/mode=2
+compress/mode=0
 compress/high_quality=false
 compress/high_quality_mode=0
 compress/lossy_quality=0.7

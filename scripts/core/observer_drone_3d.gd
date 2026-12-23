@@ -122,9 +122,15 @@ func _configure_meshes(node: Node) -> void:
 					mat = mi.mesh.surface_get_material(s)
 				if mat is StandardMaterial3D:
 					var sm: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					sm.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+					sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-					sm.roughness = maxf(sm.roughness, 0.48)
-					sm.metallic = minf(sm.metallic, 0.35)
+					sm.metallic = 0.0
+					sm.metallic_texture = null
+					sm.roughness = 1.0
+					sm.roughness_texture = null
+					sm.normal_enabled = false
+					sm.ao_light_affect = 0.30
 					mi.set_surface_override_material(s, sm)
 	for child: Node in node.get_children():
 		_configure_meshes(child)

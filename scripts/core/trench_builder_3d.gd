@@ -880,7 +880,9 @@ func _create_log_material() -> StandardMaterial3D:
 	var mat: StandardMaterial3D = StandardMaterial3D.new()
 	mat.albedo_texture = TEX_LOGS
 	mat.roughness = 0.94
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
@@ -890,7 +892,9 @@ func _create_plank_material() -> StandardMaterial3D:
 	mat.albedo_texture = TEX_PLANKS
 	mat.albedo_color = Color(0.88, 0.85, 0.79, 1.0)
 	mat.roughness = 0.92
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
@@ -920,7 +924,9 @@ func _create_floor_material() -> StandardMaterial3D:
 	mat.albedo_texture = TEX_EARTH
 	mat.albedo_color = Color(0.55, 0.50, 0.44, 1.0)
 	mat.roughness = 1.0
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 
@@ -930,7 +936,9 @@ func _create_sandbag_material() -> StandardMaterial3D:
 	mat.albedo_texture = TEX_EARTH
 	mat.albedo_color = Color(0.76, 0.70, 0.56, 1.0)
 	mat.roughness = 0.98
+	mat.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
 	mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
 

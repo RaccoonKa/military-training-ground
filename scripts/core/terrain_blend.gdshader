@@ -17,8 +17,24 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 grass_col = texture(grass_tex, v_world_pos.xz * grass_uv_scale).rgb;
-	vec3 rock_col = texture(rock_tex, v_world_pos.xz * rock_uv_scale).rgb;
+	vec2 grass_uv = v_world_pos.xz * grass_uv_scale;
+	vec2 rock_uv = v_world_pos.xz * rock_uv_scale;
+
+	// Rotated higher-frequency UV for crisp micro-detail without extra textures or tiling grid
+	vec2 rot_xz = vec2(
+		v_world_pos.x * 0.7986 - v_world_pos.z * 0.6018,
+		v_world_pos.x * 0.6018 + v_world_pos.z * 0.7986
+	);
+
+	vec3 grass_macro = texture(grass_tex, grass_uv, -0.55).rgb;
+	vec3 grass_detail = texture(grass_tex, rot_xz * (grass_uv_scale * 2.75), -0.45).rgb;
+	float grass_det_luma = dot(grass_detail, vec3(0.299, 0.587, 0.114));
+	vec3 grass_col = grass_macro * mix(0.84, 1.18, clamp(grass_det_luma * 1.45, 0.0, 1.0));
+
+	vec3 rock_macro = texture(rock_tex, rock_uv, -0.55).rgb;
+	vec3 rock_detail = texture(rock_tex, rot_xz * (rock_uv_scale * 2.60), -0.45).rgb;
+	float rock_det_luma = dot(rock_detail, vec3(0.299, 0.587, 0.114));
+	vec3 rock_col = rock_macro * mix(0.82, 1.20, clamp(rock_det_luma * 1.45, 0.0, 1.0));
 
 	// Smooth organic elevation & mineral tint variations across ridges
 	float organic_large = sin(v_world_pos.x * 0.028 + v_world_pos.z * 0.022) * 3.4

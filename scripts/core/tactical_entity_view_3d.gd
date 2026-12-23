@@ -80,18 +80,16 @@ func _ready() -> void:
 		mount_model_scene(model_scene)
 	else:
 		_refresh_turret_node()
-	_ensure_unit_contact_shadow()
 
 
-func _ensure_unit_contact_shadow() -> void:
+func _ensure_unit_contact_shadow(entity_type: TacticalTypes.EntityType) -> void:
 	if visual_root == null or _contact_shadow != null:
 		return
-	var lower_name: String = name.to_lower()
-	if "soldier" in lower_name:
-		_contact_shadow = ContactShadow3D.create_shadow_instance(1.25, 1.35, 0.04)
+	if entity_type == TacticalTypes.EntityType.SOLDIER:
+		_contact_shadow = ContactShadow3D.create_shadow_instance(1.25, 1.35, 0.03)
 		visual_root.add_child(_contact_shadow)
-	elif "btr" in lower_name or "bmp" in lower_name or "tank" in lower_name:
-		_contact_shadow = ContactShadow3D.create_shadow_instance(4.6, 8.6, 0.06)
+	elif DeploymentRules.is_vehicle_type(entity_type):
+		_contact_shadow = ContactShadow3D.create_shadow_instance(4.6, 8.6, 0.02)
 		visual_root.add_child(_contact_shadow)
 
 
@@ -99,15 +97,25 @@ func _stabilize_model_materials(node: Node) -> void:
 	if node is MeshInstance3D:
 		var mi: MeshInstance3D = node as MeshInstance3D
 		if mi.mesh != null:
+			var lower_mesh: String = mi.name.to_lower()
+			var is_track_strip: bool = "track" in lower_mesh
 			for s: int in range(mi.mesh.get_surface_count()):
 				var mat: Material = mi.get_active_material(s)
 				if mat == null:
 					mat = mi.mesh.surface_get_material(s)
 				if mat is StandardMaterial3D:
-					var sm: StandardMaterial3D = mat as StandardMaterial3D
+					var sm: StandardMaterial3D = (mat as StandardMaterial3D).duplicate() as StandardMaterial3D
+					sm.diffuse_mode = BaseMaterial3D.DIFFUSE_LAMBERT
+					sm.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 					sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-					sm.roughness = maxf(sm.roughness, 0.55)
-					sm.metallic_specular = minf(sm.metallic_specular, 0.30)
+					sm.metallic = 0.0
+					sm.metallic_texture = null
+					sm.roughness = 1.0
+					sm.roughness_texture = null
+					sm.normal_enabled = false
+					if not is_track_strip and sm.cull_mode == BaseMaterial3D.CULL_DISABLED:
+						sm.cull_mode = BaseMaterial3D.CULL_BACK
+					mi.set_surface_override_material(s, sm)
 	for child: Node in node.get_children():
 		_stabilize_model_materials(child)
 
@@ -318,6 +326,7 @@ func apply_data(
 	var had_prev_pos: bool = _has_last_position
 
 	entity_id = entity.id
+	_ensure_unit_contact_shadow(entity.entity_type)
 	var entity_y: float = 0.0 if entity.entity_type == TacticalTypes.EntityType.TRENCH else surface_y
 	position = Vector3(entity.position_xz.x, entity_y, entity.position_xz.y)
 	_last_position_xz = entity.position_xz

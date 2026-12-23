@@ -356,11 +356,12 @@ func _update_single_view(entity: TacticalEntityData) -> void:
 	var show_radius: bool = _should_show_effect_radii()
 	var surface_y: float = _sample_surface_y(entity.position_xz)
 	view.apply_data(entity, is_selected, show_undetected, show_radius, surface_y)
+	var was_slope_init: bool = view.has_terrain_slope_initialized()
 	if VehicleProfiles.is_vehicle(entity.entity_type):
 		var half_ext: Vector2 = _get_vehicle_footprint_half_extents(entity)
-		var slope_dt: float = -1.0 if not view.has_terrain_slope_initialized() else 0.016
+		var slope_dt: float = -1.0 if not was_slope_init else 0.016
 		view.update_terrain_slope(terrain_field, entity.position_xz, half_ext.x, half_ext.y, slope_dt)
-	if _simulation != null and VehicleProfiles.is_vehicle(entity.entity_type) and entity.is_active:
+	if _simulation != null and VehicleProfiles.is_vehicle(entity.entity_type) and entity.is_active and not was_slope_init:
 		view.set_aim_direction(_simulation.get_vehicle_aim_direction(entity.id), -1.0)
 	_update_single_animation(view, entity)
 
