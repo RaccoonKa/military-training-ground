@@ -56,7 +56,7 @@ func rebuild_terrain(
 func get_surface_y(x: float, z: float) -> float:
 	var local_trench: Vector2 = Vector2(x, z) - _trench_pos_xz
 	if TrenchGeometry.is_local_point_in_firing_bay(local_trench, TrenchGeometry.FIRING_BAY_RADIUS):
-		return TrenchGeometry.FIRING_STEP_Y + 0.04
+		return TrenchGeometry.TRENCH_FLOOR_Y + 0.04
 	var dist_to_trench: float = TrenchGeometry.distance_to_centerline(local_trench)
 	if dist_to_trench <= TrenchGeometry.CHANNEL_HALF_WIDTH + 0.15:
 		return TrenchGeometry.TRENCH_FLOOR_Y + 0.04

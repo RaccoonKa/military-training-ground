@@ -17,8 +17,10 @@ const BERM_TOP_WIDTH: float = 0.48
 const BERM_MID_WIDTH: float = 0.95
 const BERM_SLOPE_WIDTH: float = 1.35
 const MIN_MITER_DENOM: float = 0.42
-const FIRING_BAY_RADIUS: float = 1.35
-const FIRING_BAY_SNAP_RADIUS: float = 1.85
+const FIRING_BAY_RADIUS: float = 1.45
+const FIRING_BAY_SNAP_RADIUS: float = 2.05
+const ALCOVE_HALF_WIDTH: float = 0.72
+const ALCOVE_DEPTH: float = 1.65
 const TRENCH_CHANNEL_COVER_RADIUS: float = CHANNEL_HALF_WIDTH + WALL_THICKNESS + 0.40
 
 const VEHICLE_PIT_FLOOR_Y: float = -1.05
@@ -152,6 +154,11 @@ static func distance_to_centerline(local_pos: Vector2) -> float:
 	var min_dist: float = distance_to_polyline(local_pos, get_centerline_points())
 	min_dist = minf(min_dist, distance_to_polyline(local_pos, get_rear_comm_points()))
 	min_dist = minf(min_dist, distance_to_polyline(local_pos, get_side_spur_points()))
+	for bay: Dictionary in get_firing_bays():
+		var a: Vector2 = bay["anchor"] as Vector2
+		var b: Vector2 = bay["front_pos"] as Vector2
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, a, b)
+		min_dist = minf(min_dist, local_pos.distance_to(closest))
 	return min_dist
 
 
@@ -160,6 +167,11 @@ static func distance_to_dug_channel(local_pos: Vector2) -> float:
 	# Rear comm starts flush at junction (trim_start = 0.0), exits cleanly at rear (trim_end = 0.8)
 	min_dist = minf(min_dist, _distance_to_trimmed_polyline(local_pos, get_rear_comm_points(), 0.0, 0.8))
 	min_dist = minf(min_dist, _distance_to_trimmed_polyline(local_pos, get_side_spur_points(), 0.0, 0.2))
+	for bay: Dictionary in get_firing_bays():
+		var a: Vector2 = bay["anchor"] as Vector2
+		var b: Vector2 = bay["front_pos"] as Vector2
+		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, a, b)
+		min_dist = minf(min_dist, local_pos.distance_to(closest))
 	return min_dist
 
 
@@ -331,21 +343,15 @@ static func get_offset_polyline(
 	return result
 
 
-## 9 equipped firing bays arranged along the front trench matching the squad diagram:
-## Стрелок (left), Ст. стрелок, Стрелок (center-left), Пулемётчик, Ком. отделения,
-## Стрелок (right-center), Снайпер, Гранатомётчик, Пом. гранатомётчика.
+## 4 dug-in forward firing alcoves ("выступы-ячейки в земле") projecting from the front wall
+## of the main trench, each equipped with compact wooden steps for firing and climbing out.
 static func get_firing_bays() -> Array[Dictionary]:
 	var pts: PackedVector2Array = get_centerline_points()
 	var specs: Array[Dictionary] = [
-		{"seg": 1, "t": 0.14},  # 1: Стрелок (левый край)
-		{"seg": 1, "t": 0.56},  # 2: Ст. стрелок
-		{"seg": 2, "t": 0.80},  # 3: Стрелок (у выступа)
-		{"seg": 3, "t": 0.14},  # 4: Пулемётчик
-		{"seg": 3, "t": 0.88},  # 5: Ком. отделения (центр)
-		{"seg": 4, "t": 0.50},  # 6: Стрелок (правое крыло)
-		{"seg": 4, "t": 0.88},  # 7: Снайпер / Стрелок
-		{"seg": 5, "t": 0.44},  # 8: Гранатомётчик (выдвинутая ячейка)
-		{"seg": 5, "t": 0.78},  # 9: Пом. гранатомётчика
+		{"seg": 1, "t": 0.45},  # 1: Левый фланг
+		{"seg": 3, "t": 0.20},  # 2: Лево-центральный выступ (перед перекрытой щелью)
+		{"seg": 4, "t": 0.56},  # 3: Право-центральный участок
+		{"seg": 5, "t": 0.50},  # 4: Правый фланг (ячейка гранатомётчика)
 	]
 	var bays: Array[Dictionary] = []
 	for i: int in range(specs.size()):
@@ -359,11 +365,19 @@ static func get_firing_bays() -> Array[Dictionary]:
 		var fire_dir: Vector2 = Vector2(-seg_dir.y, seg_dir.x)
 		if fire_dir.y > 0.0:
 			fire_dir = -fire_dir
-		var center_pos: Vector2 = a.lerp(b, t)
+		var anchor: Vector2 = a.lerp(b, t)
+		var front_pos: Vector2 = anchor + fire_dir * (CHANNEL_HALF_WIDTH + ALCOVE_DEPTH)
+		var stand_pos: Vector2 = anchor + fire_dir * (CHANNEL_HALF_WIDTH + ALCOVE_DEPTH * 0.50)
 		bays.append({
 			"index": i + 1,
-			"local_pos": center_pos,
-			"step_pos": center_pos + fire_dir * 0.42,
+			"seg": seg,
+			"t": t,
+			"anchor": anchor,
+			"local_pos": stand_pos,
+			"step_pos": front_pos - fire_dir * 0.35,
+			"front_pos": front_pos,
+			"half_width": ALCOVE_HALF_WIDTH,
+			"depth": ALCOVE_DEPTH,
 			"dir": seg_dir,
 			"fire_dir": fire_dir,
 		})

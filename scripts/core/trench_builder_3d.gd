@@ -67,8 +67,10 @@ func rebuild_trench() -> void:
 	)
 	_add_mesh_node("TrenchFloorMesh", _build_floor_mesh(left_in, right_in), _create_floor_material())
 	_add_mesh_node("TimberDetailsMesh", _build_timber_details_mesh(center, left_in, right_in), _create_plank_material())
-	_add_mesh_node("FiringBaySandbagsMesh", _build_firing_bay_sandbags_mesh(), _create_sandbag_material())
 	_add_mesh_node("FiringBayMarkersMesh", _build_firing_bay_markers_mesh(), _create_marker_material())
+
+	# 4 dug-in forward firing alcoves with compact climb-out steps (replaces sandbag stacks)
+	_build_firing_alcoves()
 
 	# Rear communication trench ("Ход сообщения в тыл") + small side spur
 	_build_branch_channel("RearComm", TrenchGeometry.get_rear_comm_points(), TrenchGeometry.COMM_HALF_WIDTH, false, true, TrenchGeometry.CHANNEL_HALF_WIDTH)
@@ -116,10 +118,16 @@ func _build_log_walls_mesh(
 		_append_vertical_strip(st, lo, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
 		_append_upward_ribbon(st, li, WALL_TOP_Y, lo, WALL_TOP_Y, 1.8)
 
-	# Front (right_*) wall runs continuously
-	_append_vertical_strip(st, right_in, FLOOR_Y, WALL_TOP_Y, false, 1.8)
-	_append_vertical_strip(st, right_out, FLOOR_Y * 0.45, WALL_TOP_Y, true, 1.8)
-	_append_upward_ribbon(st, right_out, WALL_TOP_Y, right_in, WALL_TOP_Y, 1.8)
+	# Front (right_*) wall split cleanly at all 4 dug-in firing alcoves!
+	var alcove_gaps: Array[Dictionary] = _get_front_alcove_gaps(0.06)
+	var right_in_parts: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_in, alcove_gaps)
+	var right_out_parts: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_out, alcove_gaps)
+	for p_idx: int in range(mini(right_in_parts.size(), right_out_parts.size())):
+		var ri: PackedVector2Array = right_in_parts[p_idx]
+		var ro: PackedVector2Array = right_out_parts[p_idx]
+		_append_vertical_strip(st, ri, FLOOR_Y, WALL_TOP_Y, false, 1.8)
+		_append_vertical_strip(st, ro, FLOOR_Y * 0.45, WALL_TOP_Y, true, 1.8)
+		_append_upward_ribbon(st, ro, WALL_TOP_Y, ri, WALL_TOP_Y, 1.8)
 
 	# Entry/exit timber endcaps
 	var last: int = left_in.size() - 1
@@ -156,8 +164,12 @@ func _build_earth_berms_mesh(
 		_append_upward_colored_ribbon(st, l_in_parts[p_idx], WALL_TOP_Y, 0.0, l_top_parts[p_idx], BERM_CREST_Y, 0.14, 3.0)
 		_append_upward_colored_ribbon(st, l_top_parts[p_idx], BERM_CREST_Y, 0.14, l_mid_parts[p_idx], BERM_MID_Y, 0.62, 3.0)
 
-	_append_upward_colored_ribbon(st, right_berm_in, WALL_TOP_Y, 0.0, right_berm_top, BERM_CREST_Y, 0.14, 3.0)
-	_append_upward_colored_ribbon(st, right_berm_top, BERM_CREST_Y, 0.14, right_berm_mid, BERM_MID_Y, 0.62, 3.0)
+	var r_in_parts: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_berm_in, _get_front_alcove_gaps(0.14))
+	var r_top_parts: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_berm_top, _get_front_alcove_gaps(0.32))
+	var r_mid_parts: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_berm_mid, _get_front_alcove_gaps(0.55))
+	for p_idx: int in range(mini(r_in_parts.size(), mini(r_top_parts.size(), r_mid_parts.size()))):
+		_append_upward_colored_ribbon(st, r_in_parts[p_idx], WALL_TOP_Y, 0.0, r_top_parts[p_idx], BERM_CREST_Y, 0.14, 3.0)
+		_append_upward_colored_ribbon(st, r_top_parts[p_idx], BERM_CREST_Y, 0.14, r_mid_parts[p_idx], BERM_MID_Y, 0.62, 3.0)
 
 	# Smooth sloped earthen entrance ramps at both ends (strictly upward +Y normals, zero dark artifacts)
 	var last: int = left_berm_in.size() - 1
@@ -201,7 +213,10 @@ func _build_earth_berm_skirt_mesh(
 	var l_toe_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_toe, j_seg, j_pos, j_hw + 0.35)
 	for p_idx: int in range(l_mid_parts.size()):
 		_append_upward_colored_ribbon(st, l_mid_parts[p_idx], BERM_MID_Y, 0.60, l_toe_parts[p_idx], BERM_TOE_Y, 1.0, 3.0)
-	_append_upward_colored_ribbon(st, right_berm_mid, BERM_MID_Y, 0.60, right_berm_toe, BERM_TOE_Y, 1.0, 3.0)
+	var r_mid_s: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_berm_mid, _get_front_alcove_gaps(0.55))
+	var r_toe_s: Array[PackedVector2Array] = _split_polyline_for_multiple_gaps(right_berm_toe, _get_front_alcove_gaps(0.75))
+	for p_idx: int in range(mini(r_mid_s.size(), r_toe_s.size())):
+		_append_upward_colored_ribbon(st, r_mid_s[p_idx], BERM_MID_Y, 0.60, r_toe_s[p_idx], BERM_TOE_Y, 1.0, 3.0)
 
 	# Softly feathered end caps around both entrance ramp aprons
 	var last: int = left_berm_mid.size() - 1
@@ -377,7 +392,7 @@ func _build_timber_details_mesh(
 	_append_duckboard_ribbon(st, duck_left, duck_right)
 
 	# Ground-level wooden cross-braces spanning entrances & traverse throats
-	var brace_indices: Array[int] = [0, 2, 4, 6]
+	var brace_indices: Array[int] = [0, 2, 6]
 	for seg_idx: int in brace_indices:
 		if seg_idx < center.size() - 1:
 			var mid_l: Vector2 = left_in[seg_idx].lerp(left_in[seg_idx + 1], 0.5)
@@ -389,10 +404,6 @@ func _build_timber_details_mesh(
 				CROSSBEAM_RADIUS,
 				6
 			)
-
-	# Raised wooden fire-steps and weapon rest planks at every equipped firing bay
-	for bay: Dictionary in TrenchGeometry.get_firing_bays():
-		_append_firing_step_timber(st, bay)
 
 	st.generate_normals()
 	return st.commit()
@@ -544,7 +555,7 @@ func _build_firing_bay_markers_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var marker_y: float = FIRING_STEP_Y + 0.025
+	var marker_y: float = DUCKBOARD_Y + 0.03
 	for bay: Dictionary in TrenchGeometry.get_firing_bays():
 		var c_pos: Vector2 = bay["local_pos"] as Vector2
 		var dir: Vector2 = bay["dir"] as Vector2
@@ -712,7 +723,7 @@ func _append_posts_along_polyline(
 	for i: int in range(wall_poly.size()):
 		var inward: Vector2 = (center_poly[i] - wall_poly[i]).normalized()
 		var corner_pt: Vector2 = wall_poly[i] + inward * (POST_RADIUS * 0.65)
-		if corner_pt.distance_to(TrenchGeometry.get_rear_comm_junction()["pos"] as Vector2) > 1.2:
+		if not _is_point_in_any_doorway(corner_pt):
 			_append_vertical_post(st, corner_pt)
 
 		if i < wall_poly.size() - 1:
@@ -722,12 +733,22 @@ func _append_posts_along_polyline(
 			var subdivisions: int = int(floor(seg_len / POST_SPACING))
 			if subdivisions >= 2:
 				var seg_inward: Vector2 = (center_poly[i].lerp(center_poly[i + 1], 0.5) - a.lerp(b, 0.5)).normalized()
-				var j_pos: Vector2 = TrenchGeometry.get_rear_comm_junction()["pos"] as Vector2
 				for k: int in range(1, subdivisions):
 					var t: float = float(k) / float(subdivisions)
 					var pt: Vector2 = a.lerp(b, t) + seg_inward * (POST_RADIUS * 0.65)
-					if pt.distance_to(j_pos) > 1.2:
+					if not _is_point_in_any_doorway(pt):
 						_append_vertical_post(st, pt)
+
+
+func _is_point_in_any_doorway(pt: Vector2) -> bool:
+	var j_pos: Vector2 = TrenchGeometry.get_rear_comm_junction()["pos"] as Vector2
+	if pt.distance_to(j_pos) <= 1.25:
+		return true
+	for bay: Dictionary in TrenchGeometry.get_firing_bays():
+		var anchor: Vector2 = bay["anchor"] as Vector2
+		if pt.distance_to(anchor) <= float(bay["half_width"]) + 0.55:
+			return true
+	return false
 
 
 func _append_vertical_post(st: SurfaceTool, pos_xz: Vector2) -> void:
@@ -993,6 +1014,195 @@ func _create_marker_material() -> StandardMaterial3D:
 # =============================================================================
 # Rear Communication Trench, Covered Slit, Niches, and Vehicle Emplacements
 # =============================================================================
+
+func _get_front_alcove_gaps(extra_half_width: float) -> Array[Dictionary]:
+	var gaps: Array[Dictionary] = []
+	for bay: Dictionary in TrenchGeometry.get_firing_bays():
+		gaps.append({
+			"seg": int(bay["seg"]),
+			"pos": bay["anchor"] as Vector2,
+			"half_width": float(bay["half_width"]) + extra_half_width,
+		})
+	return gaps
+
+
+func _split_polyline_for_multiple_gaps(
+	poly: PackedVector2Array,
+	gaps: Array[Dictionary]
+) -> Array[PackedVector2Array]:
+	# Group gaps by segment index, then emit clean non-overlapping polyline strips
+	var by_seg: Dictionary = {}
+	for g: Dictionary in gaps:
+		var s: int = int(g["seg"])
+		if not by_seg.has(s):
+			by_seg[s] = []
+		(by_seg[s] as Array).append(g)
+
+	var out: Array[PackedVector2Array] = []
+	var cur: PackedVector2Array = PackedVector2Array()
+	cur.append(poly[0])
+
+	for seg_idx: int in range(poly.size() - 1):
+		var a: Vector2 = poly[seg_idx]
+		var b: Vector2 = poly[seg_idx + 1]
+		if not by_seg.has(seg_idx):
+			cur.append(b)
+			continue
+
+		var seg_vec: Vector2 = b - a
+		var seg_len: float = seg_vec.length()
+		if seg_len < 0.01:
+			cur.append(b)
+			continue
+		var seg_dir: Vector2 = seg_vec / seg_len
+
+		var intervals: Array[Vector2] = []
+		for g: Dictionary in (by_seg[seg_idx] as Array):
+			var gc: Vector2 = g["pos"] as Vector2
+			var ghw: float = float(g["half_width"])
+			var proj: float = clampf((gc - a).dot(seg_dir), 0.0, seg_len)
+			intervals.append(Vector2(clampf(proj - ghw, 0.0, seg_len), clampf(proj + ghw, 0.0, seg_len)))
+		intervals.sort_custom(func(x: Vector2, y: Vector2) -> bool: return x.x < y.x)
+
+		for iv: Vector2 in intervals:
+			if iv.x > 0.05:
+				cur.append(a + seg_dir * iv.x)
+			if cur.size() >= 2:
+				out.append(cur)
+			cur = PackedVector2Array()
+			if iv.y < seg_len - 0.05:
+				cur.append(a + seg_dir * iv.y)
+		if cur.size() > 0:
+			cur.append(b)
+		else:
+			cur.append(b)
+
+	if cur.size() >= 2:
+		out.append(cur)
+	return out
+
+
+func _build_firing_alcoves() -> void:
+	var st_logs: SurfaceTool = SurfaceTool.new()
+	st_logs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_floor: SurfaceTool = SurfaceTool.new()
+	st_floor.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_planks: SurfaceTool = SurfaceTool.new()
+	st_planks.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_berm: SurfaceTool = SurfaceTool.new()
+	st_berm.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	var wt: float = TrenchGeometry.WALL_THICKNESS
+	var wall_h: float = WALL_TOP_Y - FLOOR_Y
+	var wall_cy: float = (WALL_TOP_Y + FLOOR_Y) * 0.5
+	var c_earth: Color = Color(0.06, 1.0, 1.0, 1.0)
+	var c_crest: Color = Color(0.18, 1.0, 1.0, 1.0)
+	var c_grass: Color = Color(0.92, 1.0, 1.0, 1.0)
+
+	for bay: Dictionary in TrenchGeometry.get_firing_bays():
+		var anchor: Vector2 = bay["anchor"] as Vector2
+		var dir: Vector2 = (bay["dir"] as Vector2).normalized()
+		var fwd: Vector2 = (bay["fire_dir"] as Vector2).normalized()
+		var hw: float = float(bay["half_width"])
+		var depth: float = float(bay["depth"])
+		var start_d: float = TrenchGeometry.CHANNEL_HALF_WIDTH
+		var end_d: float = start_d + depth
+
+		# Local basis: +X = dir, +Y = UP, -Z = fwd
+		var right_3d: Vector3 = Vector3(dir.x, 0.0, dir.y)
+		var fwd_3d: Vector3 = Vector3(fwd.x, 0.0, fwd.y)
+		var basis_3d: Basis = Basis(right_3d, Vector3.UP, -fwd_3d)
+		if basis_3d.determinant() < 0.0:
+			basis_3d = Basis(-right_3d, Vector3.UP, -fwd_3d)
+		var xf: Transform3D = Transform3D(basis_3d, Vector3(anchor.x, 0.0, anchor.y))
+
+		# 1. Sunken alcove floor & wooden duckboard connecting straight from main trench
+		var fl_a: Vector3 = xf * Vector3(-hw, FLOOR_Y, -start_d + 0.15)
+		var fl_b: Vector3 = xf * Vector3(hw, FLOOR_Y, -start_d + 0.15)
+		var fl_c: Vector3 = xf * Vector3(hw, FLOOR_Y, -end_d)
+		var fl_d: Vector3 = xf * Vector3(-hw, FLOOR_Y, -end_d)
+		_append_upward_colored_quad(st_floor, fl_a, fl_b, fl_c, fl_d, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+
+		var dw: float = hw * 0.68
+		var dk_a: Vector3 = xf * Vector3(-dw, DUCKBOARD_Y, -start_d + 0.45)
+		var dk_b: Vector3 = xf * Vector3(dw, DUCKBOARD_Y, -start_d + 0.45)
+		var dk_c: Vector3 = xf * Vector3(dw, DUCKBOARD_Y, -end_d + 0.52)
+		var dk_d: Vector3 = xf * Vector3(-dw, DUCKBOARD_Y, -end_d + 0.52)
+		_append_upward_colored_quad(st_planks, dk_a, dk_b, dk_c, dk_d, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+
+		# 2. Timber-lined U-shaped alcove walls (left, right, front) + corner stakes
+		var side_cz: float = -(start_d + depth * 0.5)
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(-hw - wt * 0.5, wall_cy, side_cz)), Vector3(wt, wall_h, depth + wt))
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(hw + wt * 0.5, wall_cy, side_cz)), Vector3(wt, wall_h, depth + wt))
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(0.0, wall_cy, -end_d - wt * 0.5)), Vector3(hw * 2.0 + wt * 2.0, wall_h, wt))
+
+		# 3. Two compact wooden steps hugging the front wall so a soldier can fire OR climb out!
+		var step_w: float = hw * 1.45
+		# Lower step (fire-step / 1st climb step: top at -0.78m, depth 0.44m)
+		var s1_h: float = 0.37
+		var s1_d: float = 0.44
+		_append_transform_box(
+			st_planks,
+			xf * Transform3D(Basis.IDENTITY, Vector3(0.0, FLOOR_Y + s1_h * 0.5, -end_d + s1_d * 0.5)),
+			Vector3(step_w, s1_h, s1_d)
+		)
+		# Upper climb-out step (compact wooden tread: top at -0.36m, depth 0.24m tucked right at front wall)
+		var s2_h: float = 0.42
+		var s2_d: float = 0.24
+		_append_transform_box(
+			st_planks,
+			xf * Transform3D(Basis.IDENTITY, Vector3(0.0, FLOOR_Y + s1_h + s2_h * 0.5, -end_d + s2_d * 0.5)),
+			Vector3(step_w * 0.85, s2_h, s2_d)
+		)
+
+		# 4. Earthen parapet berm wrapping cleanly around the front & sides of the alcove
+		var in_x: float = hw + wt * 0.75
+		var cr_x: float = in_x + 0.46
+		var out_x: float = cr_x + 1.25
+		var z_back: float = -(start_d + wt * 0.8)
+		var in_zf: float = -end_d - wt * 0.75
+		var cr_zf: float = in_zf - 0.50
+		var out_zf: float = cr_zf - 1.35
+
+		var ring_in: Array[Vector3] = [
+			xf * Vector3(-in_x, WALL_TOP_Y, z_back),
+			xf * Vector3(-in_x, WALL_TOP_Y, in_zf),
+			xf * Vector3(in_x, WALL_TOP_Y, in_zf),
+			xf * Vector3(in_x, WALL_TOP_Y, z_back),
+		]
+		var ring_crest: Array[Vector3] = [
+			xf * Vector3(-cr_x, BERM_CREST_Y, z_back),
+			xf * Vector3(-cr_x, BERM_CREST_Y + 0.04, cr_zf),
+			xf * Vector3(cr_x, BERM_CREST_Y + 0.04, cr_zf),
+			xf * Vector3(cr_x, BERM_CREST_Y, z_back),
+		]
+		var ring_out: Array[Vector3] = [
+			xf * Vector3(-out_x, BERM_TOE_Y, z_back),
+			xf * Vector3(-out_x, BERM_TOE_Y, out_zf),
+			xf * Vector3(out_x, BERM_TOE_Y, out_zf),
+			xf * Vector3(out_x, BERM_TOE_Y, z_back),
+		]
+		for seg_i: int in range(3):
+			_append_upward_colored_quad(
+				st_berm,
+				ring_in[seg_i], ring_in[seg_i + 1], ring_crest[seg_i + 1], ring_crest[seg_i],
+				c_earth, c_earth, c_crest, c_crest
+			)
+			_append_upward_colored_quad(
+				st_berm,
+				ring_crest[seg_i], ring_crest[seg_i + 1], ring_out[seg_i + 1], ring_out[seg_i],
+				c_crest, c_crest, c_grass, c_grass
+			)
+
+	st_logs.generate_normals()
+	st_floor.generate_normals()
+	st_planks.generate_normals()
+	st_berm.generate_normals()
+	_add_mesh_node("FiringAlcovesLogsMesh", st_logs.commit(), _create_log_material())
+	_add_mesh_node("FiringAlcovesFloorMesh", st_floor.commit(), _create_floor_material())
+	_add_mesh_node("FiringAlcovesStepsMesh", st_planks.commit(), _create_plank_material())
+	_add_mesh_node("FiringAlcovesBermsMesh", st_berm.commit(), _create_earth_blend_material())
+
 
 func _split_polyline_for_gap(
 	poly: PackedVector2Array,
