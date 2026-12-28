@@ -71,8 +71,8 @@ func rebuild_trench() -> void:
 	_add_mesh_node("FiringBayMarkersMesh", _build_firing_bay_markers_mesh(), _create_marker_material())
 
 	# Rear communication trench ("Ход сообщения в тыл") + small side spur
-	_build_branch_channel("RearComm", TrenchGeometry.get_rear_comm_points(), TrenchGeometry.COMM_HALF_WIDTH, false, true)
-	_build_branch_channel("SideSpur", TrenchGeometry.get_side_spur_points(), 0.72, false, false)
+	_build_branch_channel("RearComm", TrenchGeometry.get_rear_comm_points(), TrenchGeometry.COMM_HALF_WIDTH, false, true, TrenchGeometry.CHANNEL_HALF_WIDTH)
+	_build_branch_channel("SideSpur", TrenchGeometry.get_side_spur_points(), 0.48, false, false, TrenchGeometry.COMM_HALF_WIDTH)
 
 	# Covered dugout slit ("Перекрытая щель") + side niches ("Ниши")
 	_build_covered_slit()
@@ -100,16 +100,25 @@ func _build_log_walls_mesh(
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Sunken timber log walls running from FLOOR_Y (-1.15m) up to WALL_TOP_Y (+0.14m)
-	_append_vertical_strip(st, left_in, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+	# Split rear (left_*) wall cleanly at T-junction so rear communication trench connects openly!
+	var junc: Dictionary = TrenchGeometry.get_rear_comm_junction()
+	var j_seg: int = int(junc["seg"])
+	var j_pos: Vector2 = junc["pos"] as Vector2
+	var j_hw: float = float(junc["half_width"])
+
+	var left_in_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_in, j_seg, j_pos, j_hw)
+	var left_out_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_out, j_seg, j_pos, j_hw)
+
+	for p_idx: int in range(left_in_parts.size()):
+		var li: PackedVector2Array = left_in_parts[p_idx]
+		var lo: PackedVector2Array = left_out_parts[p_idx]
+		_append_vertical_strip(st, li, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+		_append_vertical_strip(st, lo, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
+		_append_upward_ribbon(st, li, WALL_TOP_Y, lo, WALL_TOP_Y, 1.8)
+
+	# Front (right_*) wall runs continuously
 	_append_vertical_strip(st, right_in, FLOOR_Y, WALL_TOP_Y, false, 1.8)
-
-	# Outer backing strip tucked below WALL_TOP_Y so zero gap can ever appear behind timber rim
-	_append_vertical_strip(st, left_out, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
 	_append_vertical_strip(st, right_out, FLOOR_Y * 0.45, WALL_TOP_Y, true, 1.8)
-
-	# Top timber rim flush with earthen parapet inner lip (both strictly at WALL_TOP_Y = 0.14m)
-	_append_upward_ribbon(st, left_in, WALL_TOP_Y, left_out, WALL_TOP_Y, 1.8)
 	_append_upward_ribbon(st, right_out, WALL_TOP_Y, right_in, WALL_TOP_Y, 1.8)
 
 	# Entry/exit timber endcaps
@@ -134,10 +143,18 @@ func _build_earth_berms_mesh(
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	# Flush inner lip at WALL_TOP_Y (0.14m -> zero gap!) rising gently to crest (0.20m)
-	# then sloping smoothly down to BERM_MID_Y (0.055m) with strictly upward (+Y) normals!
-	_append_upward_colored_ribbon(st, left_berm_in, WALL_TOP_Y, 0.0, left_berm_top, BERM_CREST_Y, 0.14, 3.0)
-	_append_upward_colored_ribbon(st, left_berm_top, BERM_CREST_Y, 0.14, left_berm_mid, BERM_MID_Y, 0.62, 3.0)
+	# Split rear (left_*) earth berm at rear communication trench junction so berm never crosses the passage!
+	var junc: Dictionary = TrenchGeometry.get_rear_comm_junction()
+	var j_seg: int = int(junc["seg"])
+	var j_pos: Vector2 = junc["pos"] as Vector2
+	var j_hw: float = float(junc["half_width"]) + 0.15
+
+	var l_in_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_in, j_seg, j_pos, j_hw)
+	var l_top_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_top, j_seg, j_pos, j_hw + 0.25)
+	var l_mid_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_mid, j_seg, j_pos, j_hw + 0.55)
+	for p_idx: int in range(l_in_parts.size()):
+		_append_upward_colored_ribbon(st, l_in_parts[p_idx], WALL_TOP_Y, 0.0, l_top_parts[p_idx], BERM_CREST_Y, 0.14, 3.0)
+		_append_upward_colored_ribbon(st, l_top_parts[p_idx], BERM_CREST_Y, 0.14, l_mid_parts[p_idx], BERM_MID_Y, 0.62, 3.0)
 
 	_append_upward_colored_ribbon(st, right_berm_in, WALL_TOP_Y, 0.0, right_berm_top, BERM_CREST_Y, 0.14, 3.0)
 	_append_upward_colored_ribbon(st, right_berm_top, BERM_CREST_Y, 0.14, right_berm_mid, BERM_MID_Y, 0.62, 3.0)
@@ -176,8 +193,14 @@ func _build_earth_berm_skirt_mesh(
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
 	# Feathering outer skirt lying cleanly above flat valley grass (0.055m -> 0.022m)
-	# All triangles guaranteed upward-facing (+Y) so lighting matches terrain identically!
-	_append_upward_colored_ribbon(st, left_berm_mid, BERM_MID_Y, 0.60, left_berm_toe, BERM_TOE_Y, 1.0, 3.0)
+	var junc: Dictionary = TrenchGeometry.get_rear_comm_junction()
+	var j_seg: int = int(junc["seg"])
+	var j_pos: Vector2 = junc["pos"] as Vector2
+	var j_hw: float = float(junc["half_width"]) + 0.55
+	var l_mid_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_mid, j_seg, j_pos, j_hw)
+	var l_toe_parts: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_toe, j_seg, j_pos, j_hw + 0.35)
+	for p_idx: int in range(l_mid_parts.size()):
+		_append_upward_colored_ribbon(st, l_mid_parts[p_idx], BERM_MID_Y, 0.60, l_toe_parts[p_idx], BERM_TOE_Y, 1.0, 3.0)
 	_append_upward_colored_ribbon(st, right_berm_mid, BERM_MID_Y, 0.60, right_berm_toe, BERM_TOE_Y, 1.0, 3.0)
 
 	# Softly feathered end caps around both entrance ramp aprons
@@ -347,13 +370,14 @@ func _build_timber_details_mesh(
 	_append_posts_along_polyline(st, left_in, center)
 	_append_posts_along_polyline(st, right_in, center)
 
-	# Continuous mitered wooden duckboard walkway (zero protruding corners or gaps at bends!)
-	var duck_left: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, 0.72)
-	var duck_right: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -0.72)
+	# Continuous mitered wooden duckboard walkway scaled to narrow trench channel
+	var duck_half: float = TrenchGeometry.CHANNEL_HALF_WIDTH * 0.68
+	var duck_left: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, duck_half)
+	var duck_right: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -duck_half)
 	_append_duckboard_ribbon(st, duck_left, duck_right)
 
 	# Ground-level wooden cross-braces spanning entrances & traverse throats
-	var brace_indices: Array[int] = [0, 4, 12, 16]
+	var brace_indices: Array[int] = [0, 2, 4, 6]
 	for seg_idx: int in brace_indices:
 		if seg_idx < center.size() - 1:
 			var mid_l: Vector2 = left_in[seg_idx].lerp(left_in[seg_idx + 1], 0.5)
@@ -407,9 +431,9 @@ func _append_firing_step_timber(st: SurfaceTool, bay: Dictionary) -> void:
 	var c_pos: Vector2 = bay["local_pos"] as Vector2
 	var dir: Vector2 = bay["dir"] as Vector2
 	var fire_dir: Vector2 = bay["fire_dir"] as Vector2
-	var bay_half_w: float = 1.12
+	var bay_half_w: float = 0.92
 	var step_front_dist: float = TrenchGeometry.CHANNEL_HALF_WIDTH - 0.03
-	var step_back_dist: float = 0.08
+	var step_back_dist: float = 0.02
 
 	var front_center: Vector2 = c_pos + fire_dir * step_front_dist
 	var back_center: Vector2 = c_pos + fire_dir * step_back_dist
@@ -688,7 +712,8 @@ func _append_posts_along_polyline(
 	for i: int in range(wall_poly.size()):
 		var inward: Vector2 = (center_poly[i] - wall_poly[i]).normalized()
 		var corner_pt: Vector2 = wall_poly[i] + inward * (POST_RADIUS * 0.65)
-		_append_vertical_post(st, corner_pt)
+		if corner_pt.distance_to(TrenchGeometry.get_rear_comm_junction()["pos"] as Vector2) > 1.2:
+			_append_vertical_post(st, corner_pt)
 
 		if i < wall_poly.size() - 1:
 			var a: Vector2 = wall_poly[i]
@@ -697,10 +722,12 @@ func _append_posts_along_polyline(
 			var subdivisions: int = int(floor(seg_len / POST_SPACING))
 			if subdivisions >= 2:
 				var seg_inward: Vector2 = (center_poly[i].lerp(center_poly[i + 1], 0.5) - a.lerp(b, 0.5)).normalized()
+				var j_pos: Vector2 = TrenchGeometry.get_rear_comm_junction()["pos"] as Vector2
 				for k: int in range(1, subdivisions):
 					var t: float = float(k) / float(subdivisions)
 					var pt: Vector2 = a.lerp(b, t) + seg_inward * (POST_RADIUS * 0.65)
-					_append_vertical_post(st, pt)
+					if pt.distance_to(j_pos) > 1.2:
+						_append_vertical_post(st, pt)
 
 
 func _append_vertical_post(st: SurfaceTool, pos_xz: Vector2) -> void:
@@ -967,12 +994,52 @@ func _create_marker_material() -> StandardMaterial3D:
 # Rear Communication Trench, Covered Slit, Niches, and Vehicle Emplacements
 # =============================================================================
 
+func _split_polyline_for_gap(
+	poly: PackedVector2Array,
+	seg_idx: int,
+	gap_center: Vector2,
+	gap_half_width: float
+) -> Array[PackedVector2Array]:
+	if seg_idx < 0 or seg_idx >= poly.size() - 1:
+		return [poly]
+	var a: Vector2 = poly[seg_idx]
+	var b: Vector2 = poly[seg_idx + 1]
+	var seg_vec: Vector2 = b - a
+	var seg_len: float = seg_vec.length()
+	if seg_len < 0.01:
+		return [poly]
+	var seg_dir: Vector2 = seg_vec / seg_len
+	var proj_t: float = clampf((gap_center - a).dot(seg_dir), 0.0, seg_len)
+	var t0: float = clampf(proj_t - gap_half_width, 0.0, seg_len)
+	var t1: float = clampf(proj_t + gap_half_width, 0.0, seg_len)
+
+	var part_a: PackedVector2Array = PackedVector2Array()
+	for i: int in range(seg_idx + 1):
+		part_a.append(poly[i])
+	if t0 > 0.05:
+		part_a.append(a + seg_dir * t0)
+
+	var part_b: PackedVector2Array = PackedVector2Array()
+	if t1 < seg_len - 0.05:
+		part_b.append(a + seg_dir * t1)
+	for i: int in range(seg_idx + 1, poly.size()):
+		part_b.append(poly[i])
+
+	var out: Array[PackedVector2Array] = []
+	if part_a.size() >= 2:
+		out.append(part_a)
+	if part_b.size() >= 2:
+		out.append(part_b)
+	return out
+
+
 func _build_branch_channel(
 	prefix: String,
 	center: PackedVector2Array,
 	w_inner: float,
 	ramp_start: bool,
-	ramp_end: bool
+	ramp_end: bool,
+	parent_half_width: float = 0.68
 ) -> void:
 	if center.size() < 2:
 		return
@@ -996,34 +1063,45 @@ func _build_branch_channel(
 	var left_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_toe, OUTER_BERM_MITER_DENOM)
 	var right_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_toe, OUTER_BERM_MITER_DENOM)
 
-	# Trim start slightly outside parent junction so branch walls meet cleanly
+	# Trim start cleanly to parent trench outer wall edge so walls & berms meet flush without overlapping!
 	var start_dir: Vector2 = (center[1] - center[0]).normalized()
-	if not ramp_start and center[0].distance_to(center[1]) > 2.2:
-		left_in[0] += start_dir * 1.15
-		right_in[0] += start_dir * 1.15
-		left_out[0] += start_dir * 1.15
-		right_out[0] += start_dir * 1.15
-		left_berm_in[0] += start_dir * 1.35
-		right_berm_in[0] += start_dir * 1.35
-		left_berm_top[0] += start_dir * 1.55
-		right_berm_top[0] += start_dir * 1.55
-		left_berm_mid[0] += start_dir * 1.75
-		right_berm_mid[0] += start_dir * 1.75
-		left_berm_toe[0] += start_dir * 1.85
-		right_berm_toe[0] += start_dir * 1.85
+	if not ramp_start and center[0].distance_to(center[1]) > 1.8:
+		var wall_trim: float = parent_half_width + 0.12
+		var berm_trim: float = parent_half_width + TrenchGeometry.WALL_THICKNESS + 0.35
+		left_in[0] += start_dir * wall_trim
+		right_in[0] += start_dir * wall_trim
+		left_out[0] += start_dir * wall_trim
+		right_out[0] += start_dir * wall_trim
+		left_berm_in[0] += start_dir * berm_trim
+		right_berm_in[0] += start_dir * berm_trim
+		left_berm_top[0] += start_dir * (berm_trim + 0.25)
+		right_berm_top[0] += start_dir * (berm_trim + 0.25)
+		left_berm_mid[0] += start_dir * (berm_trim + 0.55)
+		right_berm_mid[0] += start_dir * (berm_trim + 0.55)
+		left_berm_toe[0] += start_dir * (berm_trim + 0.75)
+		right_berm_toe[0] += start_dir * (berm_trim + 0.75)
 
-	# Walls
+	# Walls (open side spur doorway on RearComm east wall at (-8.2, 22.0))
 	var st_walls: SurfaceTool = SurfaceTool.new()
 	st_walls.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_vertical_strip(st_walls, left_in, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+	if prefix == "RearComm":
+		var sp_pt: Vector2 = TrenchGeometry.get_side_spur_points()[0]
+		var li_p: Array[PackedVector2Array] = _split_polyline_for_gap(left_in, 1, sp_pt, 0.55)
+		var lo_p: Array[PackedVector2Array] = _split_polyline_for_gap(left_out, 1, sp_pt, 0.55)
+		for idx_p: int in range(li_p.size()):
+			_append_vertical_strip(st_walls, li_p[idx_p], FLOOR_Y, WALL_TOP_Y, true, 1.8)
+			_append_vertical_strip(st_walls, lo_p[idx_p], FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
+			_append_upward_ribbon(st_walls, li_p[idx_p], WALL_TOP_Y, lo_p[idx_p], WALL_TOP_Y, 1.8)
+	else:
+		_append_vertical_strip(st_walls, left_in, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+		_append_vertical_strip(st_walls, left_out, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
+		_append_upward_ribbon(st_walls, left_in, WALL_TOP_Y, left_out, WALL_TOP_Y, 1.8)
+
 	_append_vertical_strip(st_walls, right_in, FLOOR_Y, WALL_TOP_Y, false, 1.8)
-	_append_vertical_strip(st_walls, left_out, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
 	_append_vertical_strip(st_walls, right_out, FLOOR_Y * 0.45, WALL_TOP_Y, true, 1.8)
-	_append_upward_ribbon(st_walls, left_in, WALL_TOP_Y, left_out, WALL_TOP_Y, 1.8)
 	_append_upward_ribbon(st_walls, right_out, WALL_TOP_Y, right_in, WALL_TOP_Y, 1.8)
 	var last: int = left_in.size() - 1
 	if not ramp_end:
-		# Close dead-end tip (side spur)
 		_append_wall_endcap(st_walls, left_in[last], right_in[last], FLOOR_Y, WALL_TOP_Y, false)
 	st_walls.generate_normals()
 	_add_mesh_node(prefix + "LogWallsMesh", st_walls.commit(), _create_log_material())
@@ -1031,8 +1109,17 @@ func _build_branch_channel(
 	# Berms
 	var st_berm: SurfaceTool = SurfaceTool.new()
 	st_berm.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_append_upward_colored_ribbon(st_berm, left_berm_in, WALL_TOP_Y, 0.0, left_berm_top, BERM_CREST_Y, 0.14, 3.0)
-	_append_upward_colored_ribbon(st_berm, left_berm_top, BERM_CREST_Y, 0.14, left_berm_mid, BERM_MID_Y, 0.62, 3.0)
+	if prefix == "RearComm":
+		var sp_pt_b: Vector2 = TrenchGeometry.get_side_spur_points()[0]
+		var lbi_p: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_in, 1, sp_pt_b, 0.65)
+		var lbt_p: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_top, 1, sp_pt_b, 0.85)
+		var lbm_p: Array[PackedVector2Array] = _split_polyline_for_gap(left_berm_mid, 1, sp_pt_b, 1.05)
+		for idx_p: int in range(lbi_p.size()):
+			_append_upward_colored_ribbon(st_berm, lbi_p[idx_p], WALL_TOP_Y, 0.0, lbt_p[idx_p], BERM_CREST_Y, 0.14, 3.0)
+			_append_upward_colored_ribbon(st_berm, lbt_p[idx_p], BERM_CREST_Y, 0.14, lbm_p[idx_p], BERM_MID_Y, 0.62, 3.0)
+	else:
+		_append_upward_colored_ribbon(st_berm, left_berm_in, WALL_TOP_Y, 0.0, left_berm_top, BERM_CREST_Y, 0.14, 3.0)
+		_append_upward_colored_ribbon(st_berm, left_berm_top, BERM_CREST_Y, 0.14, left_berm_mid, BERM_MID_Y, 0.62, 3.0)
 	_append_upward_colored_ribbon(st_berm, right_berm_in, WALL_TOP_Y, 0.0, right_berm_top, BERM_CREST_Y, 0.14, 3.0)
 	_append_upward_colored_ribbon(st_berm, right_berm_top, BERM_CREST_Y, 0.14, right_berm_mid, BERM_MID_Y, 0.62, 3.0)
 	if ramp_end:
@@ -1097,14 +1184,14 @@ func _build_covered_slit() -> void:
 	st_logs.generate_normals()
 	_add_mesh_node("CoveredSlitLogsMesh", st_logs.commit(), _create_log_material())
 
-	# Earth camouflage mound over the log roof
+	# Earth camouflage mound over the log roof (strictly clear of the main trench channel!)
 	var st_mound: SurfaceTool = SurfaceTool.new()
 	st_mound.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var half_l: float = length * 0.5 + 0.35
-	var half_w: float = width * 0.5 + 0.45
-	var outer_l: float = half_l + 1.45
-	var outer_w: float = half_w + 1.45
-	var top_y: float = 0.68
+	var half_l: float = length * 0.5 + 0.20
+	var half_w: float = width * 0.5 + 0.20
+	var outer_l: float = half_l + 0.85
+	var outer_w: float = half_w + 0.85
+	var top_y: float = 0.52
 	var toe_y: float = 0.04
 
 	var p_top: Array[Vector2] = [
@@ -1202,10 +1289,10 @@ func _build_vehicle_trenches() -> void:
 		_append_upward_colored_quad(st_floor, p_bl, p_br, p_rr, p_rl, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
 
 		# Heavy timber wheel/track plank runners on pit floor & ramp
-		for track_x: float in [-1.35, 1.35]:
-			var tw: float = 0.58
-			var t_fl: Vector3 = xf * Vector3(track_x - tw, fy + 0.035, -hl + 0.4)
-			var t_fr: Vector3 = xf * Vector3(track_x + tw, fy + 0.035, -hl + 0.4)
+		for track_x: float in [-1.05, 1.05]:
+			var tw: float = 0.44
+			var t_fl: Vector3 = xf * Vector3(track_x - tw, fy + 0.035, -hl + 0.35)
+			var t_fr: Vector3 = xf * Vector3(track_x + tw, fy + 0.035, -hl + 0.35)
 			var t_bl: Vector3 = xf * Vector3(track_x - tw, fy + 0.035, hl)
 			var t_br: Vector3 = xf * Vector3(track_x + tw, fy + 0.035, hl)
 			var t_rl: Vector3 = xf * Vector3(track_x - tw, 0.06, hl + ramp_len - 0.3)
@@ -1216,7 +1303,7 @@ func _build_vehicle_trenches() -> void:
 		# 2. Timber-revetted walls on front (-Z), left (-X), right (+X) + tapered ramp side walls
 		var wall_h: float = wall_top - fy
 		var wall_cy: float = (wall_top + fy) * 0.5
-		var wt: float = 0.30
+		var wt: float = 0.24
 		# Front wall
 		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(0.0, wall_cy, -hl - wt * 0.5)), Vector3(hw * 2.0 + wt * 2.0, wall_h, wt))
 		# Left & right pit walls
@@ -1241,15 +1328,15 @@ func _build_vehicle_trenches() -> void:
 			c_earth, c_grass, c_earth
 		)
 
-		# 3. Horseshoe earthen parapet / berm wrapping around front and both sides (hull-down armor cover!)
+		# 3. Compact horseshoe earthen parapet / berm wrapping around front and both sides
 		var in_x: float = hw + wt * 0.7
-		var cr_x: float = in_x + 1.15
-		var out_x: float = cr_x + 3.15
+		var cr_x: float = in_x + 0.85
+		var out_x: float = cr_x + 2.15
 		var in_zf: float = -hl - wt * 0.7
-		var cr_zf: float = in_zf - 1.35
-		var out_zf: float = cr_zf - 3.35
-		var back_z: float = hl + 0.6
-		var back_out_z: float = hl + ramp_len * 0.75
+		var cr_zf: float = in_zf - 0.95
+		var out_zf: float = cr_zf - 2.25
+		var back_z: float = hl + 0.45
+		var back_out_z: float = hl + ramp_len * 0.72
 
 		# Inner horseshoe ring -> crest -> outer toe (4 key vertices on U-shape)
 		var ring_in: Array[Vector3] = [

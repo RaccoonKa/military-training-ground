@@ -7,25 +7,25 @@ enum TrenchPosture {
 	FIRING_BAY,
 }
 
-const CHANNEL_HALF_WIDTH: float = 1.20
-const COMM_HALF_WIDTH: float = 0.95
-const WALL_THICKNESS: float = 0.26
+const CHANNEL_HALF_WIDTH: float = 0.68
+const COMM_HALF_WIDTH: float = 0.56
+const WALL_THICKNESS: float = 0.22
 const TRENCH_FLOOR_Y: float = -1.15
 const FIRING_STEP_Y: float = -0.67
 const WALL_TOP_Y: float = 0.14
-const BERM_TOP_WIDTH: float = 0.58
-const BERM_MID_WIDTH: float = 1.15
-const BERM_SLOPE_WIDTH: float = 1.55
+const BERM_TOP_WIDTH: float = 0.48
+const BERM_MID_WIDTH: float = 0.95
+const BERM_SLOPE_WIDTH: float = 1.35
 const MIN_MITER_DENOM: float = 0.42
-const FIRING_BAY_RADIUS: float = 1.65
-const FIRING_BAY_SNAP_RADIUS: float = 1.95
-const TRENCH_CHANNEL_COVER_RADIUS: float = CHANNEL_HALF_WIDTH + WALL_THICKNESS + 0.45
+const FIRING_BAY_RADIUS: float = 1.35
+const FIRING_BAY_SNAP_RADIUS: float = 1.85
+const TRENCH_CHANNEL_COVER_RADIUS: float = CHANNEL_HALF_WIDTH + WALL_THICKNESS + 0.40
 
-const VEHICLE_PIT_FLOOR_Y: float = -1.10
-const VEHICLE_PIT_HALF_WIDTH: float = 2.95
-const VEHICLE_PIT_HALF_LENGTH: float = 5.40
-const VEHICLE_RAMP_LENGTH: float = 6.80
-const VEHICLE_BERM_OUTER_MARGIN: float = 4.60
+const VEHICLE_PIT_FLOOR_Y: float = -1.05
+const VEHICLE_PIT_HALF_WIDTH: float = 2.05
+const VEHICLE_PIT_HALF_LENGTH: float = 4.10
+const VEHICLE_RAMP_LENGTH: float = 4.80
+const VEHICLE_BERM_OUTER_MARGIN: float = 3.20
 
 
 ## Main front line trench ("Окоп мотострелкового отделения", ~96 m frontage, North = -Z, South = +Z)
@@ -44,50 +44,56 @@ static func get_centerline_points() -> PackedVector2Array:
 
 ## Rear retreat / communication trench ("Ход сообщения в тыл") branching off seg 3 toward South (+Z)
 static func get_rear_comm_points() -> PackedVector2Array:
+	var j: Vector2 = Vector2(-16.5, -4.5).lerp(Vector2(5.5, 6.5), 0.67)
 	return PackedVector2Array([
-		Vector2(-1.8, 2.85),   # 0: Примыкание к основному окопу (между Пулемётчиком и Ком. отделения)
+		j,                     # 0: Точное примыкание к основному окопу (открытый проход!)
 		Vector2(-8.2, 13.5),   # 1: Верхний излом (Ниша для боеприпасов)
 		Vector2(-8.2, 26.5),   # 2: Средний участок (Ниша для раненых + ответвление)
 		Vector2(-10.2, 38.5),  # 3: Выход хода сообщения в тыл (Ниша для имущества)
 	])
 
 
+static func get_rear_comm_junction() -> Dictionary:
+	var j: Vector2 = Vector2(-16.5, -4.5).lerp(Vector2(5.5, 6.5), 0.67)
+	return {
+		"seg": 3,
+		"pos": j,
+		"half_width": COMM_HALF_WIDTH + 0.16,
+	}
+
+
 ## Small side spur off the rear communication trench ("Полевое отхожее место")
 static func get_side_spur_points() -> PackedVector2Array:
 	return PackedVector2Array([
 		Vector2(-8.2, 22.0),
-		Vector2(-2.2, 22.0),
+		Vector2(-2.6, 22.0),
 	])
 
 
-## Covered dugout / slit ("Перекрытая щель") on the forward side of the central diagonal
+## Covered dugout / slit ("Перекрытая щель") positioned cleanly forward of the front berm
 static func get_covered_slit_spec() -> Dictionary:
 	var seg_dir: Vector2 = (Vector2(5.5, 6.5) - Vector2(-16.5, -4.5)).normalized()
 	var fwd_dir: Vector2 = Vector2(seg_dir.y, -seg_dir.x)
 	if fwd_dir.y > 0.0:
 		fwd_dir = -fwd_dir
-	var anchor: Vector2 = Vector2(-16.5, -4.5).lerp(Vector2(5.5, 6.5), 0.48)
+	var anchor: Vector2 = Vector2(-16.5, -4.5).lerp(Vector2(5.5, 6.5), 0.46)
 	return {
 		"anchor": anchor,
-		"center": anchor + fwd_dir * 2.55,
+		"center": anchor + fwd_dir * (CHANNEL_HALF_WIDTH + WALL_THICKNESS + 2.05),
 		"dir": seg_dir,
 		"fwd_dir": fwd_dir,
-		"length": 4.4,
-		"width": 2.4,
+		"length": 3.4,
+		"width": 1.6,
 	}
 
 
-## Side alcoves / niches along the trench and rear communication trench
+## Side alcoves / niches along the trench and rear communication trench (tucked outside log walls)
 static func get_niches_specs() -> Array[Dictionary]:
 	return [
-		# Ниша для боеприпасов (left wing forward side)
-		{"pos": Vector2(-24.8, 1.3), "out_dir": Vector2(-0.56, -0.83).normalized(), "width": 1.6, "depth": 1.2, "label": "ammo_front"},
-		# Ниша для боеприпасов (rear comm upper)
-		{"pos": Vector2(-5.4, 8.8), "out_dir": Vector2(-0.86, -0.51).normalized(), "width": 1.7, "depth": 1.2, "label": "ammo_rear"},
-		# Ниша для раненых (rear comm middle left)
-		{"pos": Vector2(-8.2, 18.2), "out_dir": Vector2(-1.0, 0.0), "width": 2.6, "depth": 1.5, "label": "wounded"},
-		# Ниша для имущества (rear comm lower left)
-		{"pos": Vector2(-9.5, 31.5), "out_dir": Vector2(-0.98, -0.17).normalized(), "width": 2.0, "depth": 1.3, "label": "equipment"},
+		{"pos": Vector2(-24.8, 1.3), "out_dir": Vector2(-0.56, -0.83).normalized(), "width": 1.35, "depth": 0.90, "label": "ammo_front"},
+		{"pos": Vector2(-5.6, 9.2), "out_dir": Vector2(-0.86, -0.51).normalized(), "width": 1.40, "depth": 0.90, "label": "ammo_rear"},
+		{"pos": Vector2(-8.2, 18.2), "out_dir": Vector2(-1.0, 0.0), "width": 2.10, "depth": 1.05, "label": "wounded"},
+		{"pos": Vector2(-9.5, 31.5), "out_dir": Vector2(-0.98, -0.17).normalized(), "width": 1.65, "depth": 0.95, "label": "equipment"},
 	]
 
 

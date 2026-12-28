@@ -8,12 +8,12 @@ const TEX_MOUNTAIN: Texture2D = preload("res://assets/textures/mountain_rock.png
 const VALLEY_CELLS: int = 104
 const MOUNTAIN_MARGIN: float = 95.0
 const MOUNTAIN_EDGE_CELLS: int = 18
-const TRENCH_FINE_STEP: float = 1.05
+const TRENCH_FINE_STEP: float = 0.72
 const TRENCH_FLATTEN_INNER: float = 9.5
 const TRENCH_FLATTEN_OUTER: float = 19.0
-const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.72
-const COMM_DEPRESS_HALF_WIDTH: float = TrenchGeometry.COMM_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.58
-const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.65
+const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.45
+const COMM_DEPRESS_HALF_WIDTH: float = TrenchGeometry.COMM_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.42
+const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.42
 const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.55
 
 var _map_size_xz: Vector2 = Vector2(260.0, 260.0)
