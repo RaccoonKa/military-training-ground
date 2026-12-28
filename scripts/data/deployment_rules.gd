@@ -472,9 +472,14 @@ static func auto_deploy(
 	ally_veh.soldier_role = TacticalTypes.SoldierRole.NONE
 	ally_veh.control_mode = ally_mode
 	ally_veh.display_name = ally_vehicle_name
-	var ally_veh_x: float = clampf(trench_pos.x + local_rng.randf_range(-34.0, 34.0), 18.0, map_size.x - 18.0)
-	var ally_veh_z: float = clampf(trench_pos.y + 34.0, 10.0, map_size.y - 16.0)
-	ally_veh.position_xz = Vector2(ally_veh_x, ally_veh_z)
+	var veh_trenches: Array[Dictionary] = TrenchGeometry.get_vehicle_trench_world_positions(trench_pos)
+	if not veh_trenches.is_empty():
+		var chosen_vt: Dictionary = veh_trenches[local_rng.randi_range(0, veh_trenches.size() - 1)]
+		ally_veh.position_xz = (chosen_vt["world_pos"] as Vector2).clamp(Vector2(18.0, 10.0), map_size - Vector2(18.0, 16.0))
+	else:
+		var ally_veh_x: float = clampf(trench_pos.x + local_rng.randf_range(-34.0, 34.0), 18.0, map_size.x - 18.0)
+		var ally_veh_z: float = clampf(trench_pos.y + 34.0, 10.0, map_size.y - 16.0)
+		ally_veh.position_xz = Vector2(ally_veh_x, ally_veh_z)
 	ally_veh.is_detected = true
 	ally_veh.is_active = true
 	state.add_entity(ally_veh)
@@ -483,12 +488,13 @@ static func auto_deploy(
 	var ally_count: int = existing_ally_soldiers
 	if ally_count == 0:
 		var bays: PackedVector2Array = TrenchGeometry.get_firing_positions_world(trench_pos)
-		var bay_leader: Vector2 = bays[4] if bays.size() > 4 else trench_pos + Vector2(2.0, 4.4)
-		var bay_senior: Vector2 = bays[5] if bays.size() > 5 else trench_pos + Vector2(11.74, -5.16)
-		var bay_gren: Vector2 = bays[2] if bays.size() > 2 else trench_pos + Vector2(-12.32, -4.32)
-		var bay_asst: Vector2 = bays[3] if bays.size() > 3 else trench_pos + Vector2(-7.68, -3.68)
-		var bay_r1: Vector2 = bays[0] if bays.size() > 0 else trench_pos + Vector2(-35.84, -4.2)
-		var bay_r2: Vector2 = bays[7] if bays.size() > 7 else trench_pos + Vector2(36.31, -3.18)
+		var bay_r1: Vector2 = bays[0] if bays.size() > 0 else trench_pos + Vector2(-40.0, -2.0)
+		var bay_senior: Vector2 = bays[1] if bays.size() > 1 else trench_pos + Vector2(-36.0, 1.8)
+		var bay_r2: Vector2 = bays[2] if bays.size() > 2 else trench_pos + Vector2(-19.5, -2.4)
+		var bay_leader: Vector2 = bays[4] if bays.size() > 4 else trench_pos + Vector2(2.8, 5.2)
+		var bay_sniper: Vector2 = bays[6] if bays.size() > 6 else trench_pos + Vector2(18.2, -3.2)
+		var bay_gren: Vector2 = bays[7] if bays.size() > 7 else trench_pos + Vector2(28.0, -4.5)
+		var bay_asst: Vector2 = bays[8] if bays.size() > 8 else trench_pos + Vector2(34.0, -4.5)
 		var squad_slots: Array[Dictionary] = [
 			{"role": TacticalTypes.SoldierRole.SQUAD_LEADER, "name": "Командир отделения", "pos": bay_leader},
 			{"role": TacticalTypes.SoldierRole.SENIOR_RIFLEMAN, "name": "Старший стрелок", "pos": bay_senior},
@@ -496,7 +502,7 @@ static func auto_deploy(
 			{"role": TacticalTypes.SoldierRole.GRENADIER_ASSISTANT, "name": "Помощник гранатомётчика", "pos": bay_asst},
 			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 1", "pos": bay_r1},
 			{"role": TacticalTypes.SoldierRole.RIFLEMAN, "name": "Стрелок 2", "pos": bay_r2},
-			{"role": TacticalTypes.SoldierRole.SNIPER, "name": "Снайпер", "pos": trench_pos + Vector2(-46.0, 14.0)},
+			{"role": TacticalTypes.SoldierRole.SNIPER, "name": "Снайпер", "pos": bay_sniper},
 			{"role": TacticalTypes.SoldierRole.DRIVER_MECHANIC, "name": "Механик-водитель", "pos": ally_veh.position_xz + Vector2(-4.5, 2.0)},
 			{"role": TacticalTypes.SoldierRole.GUNNER_OPERATOR, "name": "Наводчик-оператор", "pos": ally_veh.position_xz + Vector2(4.5, -1.5)},
 		]

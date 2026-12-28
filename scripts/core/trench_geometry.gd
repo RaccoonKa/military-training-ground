@@ -8,6 +8,7 @@ enum TrenchPosture {
 }
 
 const CHANNEL_HALF_WIDTH: float = 1.20
+const COMM_HALF_WIDTH: float = 0.95
 const WALL_THICKNESS: float = 0.26
 const TRENCH_FLOOR_Y: float = -1.15
 const FIRING_STEP_Y: float = -0.67
@@ -20,32 +21,120 @@ const FIRING_BAY_RADIUS: float = 1.65
 const FIRING_BAY_SNAP_RADIUS: float = 1.95
 const TRENCH_CHANNEL_COVER_RADIUS: float = CHANNEL_HALF_WIDTH + WALL_THICKNESS + 0.45
 
+const VEHICLE_PIT_FLOOR_Y: float = -1.10
+const VEHICLE_PIT_HALF_WIDTH: float = 2.95
+const VEHICLE_PIT_HALF_LENGTH: float = 5.40
+const VEHICLE_RAMP_LENGTH: float = 6.80
+const VEHICLE_BERM_OUTER_MARGIN: float = 4.60
 
+
+## Main front line trench ("Окоп мотострелкового отделения", ~96 m frontage, North = -Z, South = +Z)
 static func get_centerline_points() -> PackedVector2Array:
 	return PackedVector2Array([
-		Vector2(-48.0, 5.6),
-		Vector2(-42.5, 2.4),
-		Vector2(-38.5, -4.2),
-		Vector2(-29.0, -4.2),
-		Vector2(-31.2, 3.8),
-		Vector2(-19.5, 4.4),
-		Vector2(-15.8, -4.8),
-		Vector2(-4.2, -3.2),
-		Vector2(-2.0, 4.4),
-		Vector2(6.0, 4.4),
-		Vector2(8.2, -5.4),
-		Vector2(20.0, -4.6),
-		Vector2(17.8, 4.0),
-		Vector2(28.5, 3.8),
-		Vector2(32.8, -3.6),
-		Vector2(44.5, -2.2),
-		Vector2(47.8, 5.0),
-		Vector2(52.5, 7.0),
+		Vector2(-48.0, -5.0),  # 0: Ход сообщения к левому соседу
+		Vector2(-41.5, -3.5),  # 1: Левый край (Стрелок)
+		Vector2(-31.5, 6.0),   # 2: Левый тыловой излом (Ст. стрелок по сегменту 1)
+		Vector2(-16.5, -4.5),  # 3: Лево-центральный выступ (Стрелок + Пулемётчик)
+		Vector2(5.5, 6.5),     # 4: Центральный тыловой угол (Ком. отделения)
+		Vector2(20.0, -4.5),   # 5: Право-центральный выступ (Стрелок)
+		Vector2(38.0, -4.5),   # 6: Правый прямой участок (Гранатомётчик + Пом. гранатомётчика)
+		Vector2(48.0, 2.5),    # 7: Ход сообщения к правому соседу
 	])
 
 
-static func distance_to_centerline(local_pos: Vector2) -> float:
-	var points: PackedVector2Array = get_centerline_points()
+## Rear retreat / communication trench ("Ход сообщения в тыл") branching off seg 3 toward South (+Z)
+static func get_rear_comm_points() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-1.8, 2.85),   # 0: Примыкание к основному окопу (между Пулемётчиком и Ком. отделения)
+		Vector2(-8.2, 13.5),   # 1: Верхний излом (Ниша для боеприпасов)
+		Vector2(-8.2, 26.5),   # 2: Средний участок (Ниша для раненых + ответвление)
+		Vector2(-10.2, 38.5),  # 3: Выход хода сообщения в тыл (Ниша для имущества)
+	])
+
+
+## Small side spur off the rear communication trench ("Полевое отхожее место")
+static func get_side_spur_points() -> PackedVector2Array:
+	return PackedVector2Array([
+		Vector2(-8.2, 22.0),
+		Vector2(-2.2, 22.0),
+	])
+
+
+## Covered dugout / slit ("Перекрытая щель") on the forward side of the central diagonal
+static func get_covered_slit_spec() -> Dictionary:
+	var seg_dir: Vector2 = (Vector2(5.5, 6.5) - Vector2(-16.5, -4.5)).normalized()
+	var fwd_dir: Vector2 = Vector2(seg_dir.y, -seg_dir.x)
+	if fwd_dir.y > 0.0:
+		fwd_dir = -fwd_dir
+	var anchor: Vector2 = Vector2(-16.5, -4.5).lerp(Vector2(5.5, 6.5), 0.48)
+	return {
+		"anchor": anchor,
+		"center": anchor + fwd_dir * 2.55,
+		"dir": seg_dir,
+		"fwd_dir": fwd_dir,
+		"length": 4.4,
+		"width": 2.4,
+	}
+
+
+## Side alcoves / niches along the trench and rear communication trench
+static func get_niches_specs() -> Array[Dictionary]:
+	return [
+		# Ниша для боеприпасов (left wing forward side)
+		{"pos": Vector2(-24.8, 1.3), "out_dir": Vector2(-0.56, -0.83).normalized(), "width": 1.6, "depth": 1.2, "label": "ammo_front"},
+		# Ниша для боеприпасов (rear comm upper)
+		{"pos": Vector2(-5.4, 8.8), "out_dir": Vector2(-0.86, -0.51).normalized(), "width": 1.7, "depth": 1.2, "label": "ammo_rear"},
+		# Ниша для раненых (rear comm middle left)
+		{"pos": Vector2(-8.2, 18.2), "out_dir": Vector2(-1.0, 0.0), "width": 2.6, "depth": 1.5, "label": "wounded"},
+		# Ниша для имущества (rear comm lower left)
+		{"pos": Vector2(-9.5, 31.5), "out_dir": Vector2(-0.98, -0.17).normalized(), "width": 2.0, "depth": 1.3, "label": "equipment"},
+	]
+
+
+## Two dug-in vehicle fighting emplacements ("Запасной окоп для БМП" слева, "Окоп для БМП" справа)
+static func get_vehicle_trenches() -> Array[Dictionary]:
+	return [
+		{
+			"id": "left",
+			"display_name": "Запасной окоп для техники",
+			"local_pos": Vector2(-42.0, 34.0),
+			"yaw_rad": deg_to_rad(16.0),
+			"half_width": VEHICLE_PIT_HALF_WIDTH,
+			"half_length": VEHICLE_PIT_HALF_LENGTH,
+			"ramp_length": VEHICLE_RAMP_LENGTH,
+			"floor_y": VEHICLE_PIT_FLOOR_Y,
+		},
+		{
+			"id": "right",
+			"display_name": "Окоп для техники",
+			"local_pos": Vector2(40.0, 36.0),
+			"yaw_rad": deg_to_rad(-24.0),
+			"half_width": VEHICLE_PIT_HALF_WIDTH,
+			"half_length": VEHICLE_PIT_HALF_LENGTH,
+			"ramp_length": VEHICLE_RAMP_LENGTH,
+			"floor_y": VEHICLE_PIT_FLOOR_Y,
+		},
+	]
+
+
+static func get_vehicle_trench_world_positions(trench_pos_xz: Vector2) -> Array[Dictionary]:
+	var result: Array[Dictionary] = []
+	for vt: Dictionary in get_vehicle_trenches():
+		var copy: Dictionary = vt.duplicate()
+		copy["world_pos"] = trench_pos_xz + (vt["local_pos"] as Vector2)
+		result.append(copy)
+	return result
+
+
+static func get_all_channel_polylines() -> Array[PackedVector2Array]:
+	return [
+		get_centerline_points(),
+		get_rear_comm_points(),
+		get_side_spur_points(),
+	]
+
+
+static func distance_to_polyline(local_pos: Vector2, points: PackedVector2Array) -> float:
 	var min_dist: float = 1e9
 	for i: int in range(points.size() - 1):
 		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, points[i], points[i + 1])
@@ -53,40 +142,115 @@ static func distance_to_centerline(local_pos: Vector2) -> float:
 	return min_dist
 
 
+static func distance_to_centerline(local_pos: Vector2) -> float:
+	var min_dist: float = distance_to_polyline(local_pos, get_centerline_points())
+	min_dist = minf(min_dist, distance_to_polyline(local_pos, get_rear_comm_points()))
+	min_dist = minf(min_dist, distance_to_polyline(local_pos, get_side_spur_points()))
+	return min_dist
+
+
 static func distance_to_dug_channel(local_pos: Vector2) -> float:
-	var points: PackedVector2Array = get_centerline_points()
+	var min_dist: float = _distance_to_trimmed_polyline(local_pos, get_centerline_points(), 0.8, 0.8)
+	# Rear comm starts flush at junction (trim_start = 0.0), exits cleanly at rear (trim_end = 0.8)
+	min_dist = minf(min_dist, _distance_to_trimmed_polyline(local_pos, get_rear_comm_points(), 0.0, 0.8))
+	min_dist = minf(min_dist, _distance_to_trimmed_polyline(local_pos, get_side_spur_points(), 0.0, 0.2))
+	return min_dist
+
+
+static func _distance_to_trimmed_polyline(
+	local_pos: Vector2,
+	points: PackedVector2Array,
+	trim_start: float,
+	trim_end: float
+) -> float:
 	var count: int = points.size()
 	if count < 2:
 		return 1e9
-
-	# Trim 0.8m off entrance tips so entrance ramps meet surrounding terrain cleanly
 	var start_dir: Vector2 = (points[1] - points[0]).normalized()
 	var end_dir: Vector2 = (points[count - 2] - points[count - 1]).normalized()
 	var min_dist: float = 1e9
 	for i: int in range(count - 1):
 		var a: Vector2 = points[i]
 		var b: Vector2 = points[i + 1]
-		if i == 0:
-			a = a + start_dir * 0.8
-		if i == count - 2:
-			b = b + end_dir * 0.8
+		if i == 0 and trim_start > 0.0:
+			a = a + start_dir * trim_start
+		if i == count - 2 and trim_end > 0.0:
+			b = b + end_dir * trim_end
 		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(local_pos, a, b)
 		min_dist = minf(min_dist, local_pos.distance_to(closest))
 	return min_dist
 
 
+## Transform a trench-local point into a vehicle trench's own local frame:
+## local_x = right, local_z = rear (+Z is ramp/exit, -Z is front parapet)
+static func world_local_to_vehicle_pit_frame(local_pos: Vector2, vt: Dictionary) -> Vector2:
+	var rel: Vector2 = local_pos - (vt["local_pos"] as Vector2)
+	var yaw: float = float(vt["yaw_rad"])
+	var c: float = cos(-yaw)
+	var s: float = sin(-yaw)
+	return Vector2(rel.x * c - rel.y * s, rel.x * s + rel.y * c)
+
+
+## Returns exact sunken floor/ramp Y inside a vehicle trench, or +999.0 if outside.
+static func sample_vehicle_trench_surface_y(local_pos: Vector2, margin: float = 0.0) -> float:
+	var best_y: float = 999.0
+	for vt: Dictionary in get_vehicle_trenches():
+		var p: Vector2 = world_local_to_vehicle_pit_frame(local_pos, vt)
+		var hw: float = float(vt["half_width"]) + margin
+		var hl: float = float(vt["half_length"]) + margin
+		var ramp_len: float = float(vt["ramp_length"])
+		var floor_y: float = float(vt["floor_y"])
+
+		if absf(p.x) <= hw and p.y >= -hl and p.y <= hl:
+			best_y = minf(best_y, floor_y)
+		elif absf(p.x) <= hw and p.y > hl and p.y <= hl + ramp_len:
+			var t: float = clampf((p.y - hl) / maxf(ramp_len, 0.01), 0.0, 1.0)
+			best_y = minf(best_y, lerpf(floor_y, 0.0, t))
+	return best_y
+
+
+static func distance_to_nearest_vehicle_trench(local_pos: Vector2) -> float:
+	var min_d: float = 1e9
+	for vt: Dictionary in get_vehicle_trenches():
+		var p: Vector2 = world_local_to_vehicle_pit_frame(local_pos, vt)
+		var hw: float = float(vt["half_width"])
+		var hl: float = float(vt["half_length"])
+		var ramp_len: float = float(vt["ramp_length"])
+		var dx: float = maxf(0.0, absf(p.x) - hw)
+		var dz: float = 0.0
+		if p.y < -hl:
+			dz = -hl - p.y
+		elif p.y > hl + ramp_len:
+			dz = p.y - (hl + ramp_len)
+		min_d = minf(min_d, sqrt(dx * dx + dz * dz))
+	return min_d
+
+
+static func is_local_point_in_vehicle_trench(local_pos: Vector2, margin: float = 0.0) -> bool:
+	return sample_vehicle_trench_surface_y(local_pos, margin) < 900.0
+
+
 static func build_miter_strip_polys(half_width: float, trim_ends: float = 0.8) -> Dictionary:
-	var points: PackedVector2Array = get_centerline_points()
+	return build_miter_strip_for_polyline(get_centerline_points(), half_width, trim_ends, trim_ends)
+
+
+static func build_miter_strip_for_polyline(
+	points: PackedVector2Array,
+	half_width: float,
+	trim_start: float = 0.8,
+	trim_end: float = 0.8
+) -> Dictionary:
 	var count: int = points.size()
 	if count < 2:
 		return {"left": PackedVector2Array(), "right": PackedVector2Array()}
 
 	var trimmed: PackedVector2Array = points.duplicate()
-	if trim_ends > 0.0:
+	if trim_start > 0.0:
 		var start_dir: Vector2 = (trimmed[1] - trimmed[0]).normalized()
+		trimmed[0] = trimmed[0] + start_dir * trim_start
+	if trim_end > 0.0:
 		var end_dir: Vector2 = (trimmed[count - 2] - trimmed[count - 1]).normalized()
-		trimmed[0] = trimmed[0] + start_dir * trim_ends
-		trimmed[count - 1] = trimmed[count - 1] + end_dir * trim_ends
+		trimmed[count - 1] = trimmed[count - 1] + end_dir * trim_end
 
 	return {
 		"left": get_offset_polyline(trimmed, half_width),
@@ -161,18 +325,21 @@ static func get_offset_polyline(
 	return result
 
 
+## 9 equipped firing bays arranged along the front trench matching the squad diagram:
+## Стрелок (left), Ст. стрелок, Стрелок (center-left), Пулемётчик, Ком. отделения,
+## Стрелок (right-center), Снайпер, Гранатомётчик, Пом. гранатомётчика.
 static func get_firing_bays() -> Array[Dictionary]:
 	var pts: PackedVector2Array = get_centerline_points()
 	var specs: Array[Dictionary] = [
-		{"seg": 2, "t": 0.28},
-		{"seg": 2, "t": 0.72},
-		{"seg": 6, "t": 0.30},
-		{"seg": 6, "t": 0.70},
-		{"seg": 8, "t": 0.50},
-		{"seg": 10, "t": 0.30},
-		{"seg": 10, "t": 0.70},
-		{"seg": 14, "t": 0.30},
-		{"seg": 14, "t": 0.70},
+		{"seg": 1, "t": 0.14},  # 1: Стрелок (левый край)
+		{"seg": 1, "t": 0.56},  # 2: Ст. стрелок
+		{"seg": 2, "t": 0.80},  # 3: Стрелок (у выступа)
+		{"seg": 3, "t": 0.14},  # 4: Пулемётчик
+		{"seg": 3, "t": 0.88},  # 5: Ком. отделения (центр)
+		{"seg": 4, "t": 0.50},  # 6: Стрелок (правое крыло)
+		{"seg": 4, "t": 0.88},  # 7: Снайпер / Стрелок
+		{"seg": 5, "t": 0.44},  # 8: Гранатомётчик (выдвинутая ячейка)
+		{"seg": 5, "t": 0.78},  # 9: Пом. гранатомётчика
 	]
 	var bays: Array[Dictionary] = []
 	for i: int in range(specs.size()):

@@ -563,10 +563,46 @@ func _draw_trench(entity: TacticalEntityData, pixels_per_meter: float) -> void:
 	var radar_c: Vector2 = get_radar_center()
 	var clip_r: float = get_radar_radius() - 3.0
 
-	# Russian Armed Forces map symbol for trench: bold zig-zag line + exact equipped firing bays
+	# Russian Armed Forces map symbol for trench: bold zig-zag line + rear communication trench + side spur
 	var line_width: float = maxf(2.0, pixels_per_meter * 1.1)
 	for i: int in range(screen_pts.size() - 1):
 		_draw_clipped_line(screen_pts[i], screen_pts[i + 1], radar_c, clip_r, COLOR_TRENCH, line_width)
+
+	# Rear communication trench ("Ход сообщения в тыл") and side spur
+	var comm_width: float = maxf(1.5, pixels_per_meter * 0.85)
+	for branch_poly: PackedVector2Array in [TrenchGeometry.get_rear_comm_points(), TrenchGeometry.get_side_spur_points()]:
+		for i: int in range(branch_poly.size() - 1):
+			var p0: Vector2 = world_xz_to_local(entity.position_xz + branch_poly[i])
+			var p1: Vector2 = world_xz_to_local(entity.position_xz + branch_poly[i + 1])
+			_draw_clipped_line(p0, p1, radar_c, clip_r, COLOR_TRENCH, comm_width)
+
+	# Covered slit ("Перекрытая щель") small fortified shelter mark
+	var slit: Dictionary = TrenchGeometry.get_covered_slit_spec()
+	var slit_c: Vector2 = world_xz_to_local(entity.position_xz + (slit["center"] as Vector2))
+	if _is_point_inside_radar(slit_c, 6.0):
+		draw_rect(Rect2(slit_c - Vector2(3.5, 2.5), Vector2(7.0, 5.0)), Color(0.18, 0.22, 0.16, 0.85), true)
+		draw_rect(Rect2(slit_c - Vector2(3.5, 2.5), Vector2(7.0, 5.0)), COLOR_TRENCH, false, 1.2)
+
+	# Two dug-in vehicle trenches ("Окопы для техники" — horseshoe symbol, open toward rear)
+	for vt: Dictionary in TrenchGeometry.get_vehicle_trenches():
+		var origin: Vector2 = entity.position_xz + (vt["local_pos"] as Vector2)
+		var yaw: float = float(vt["yaw_rad"])
+		var hw: float = float(vt["half_width"]) + 0.8
+		var hl: float = float(vt["half_length"]) + 0.8
+		var c_y: float = cos(yaw)
+		var s_y: float = sin(yaw)
+		var local_u: Array[Vector2] = [
+			Vector2(-hw, hl),
+			Vector2(-hw, -hl),
+			Vector2(hw, -hl),
+			Vector2(hw, hl),
+		]
+		var world_u: Array[Vector2] = []
+		for lp: Vector2 in local_u:
+			var rot_p: Vector2 = Vector2(lp.x * c_y - lp.y * s_y, lp.x * s_y + lp.y * c_y)
+			world_u.append(world_xz_to_local(origin + rot_p))
+		for seg_i: int in range(3):
+			_draw_clipped_line(world_u[seg_i], world_u[seg_i + 1], radar_c, clip_r, COLOR_TRENCH, maxf(1.8, pixels_per_meter * 0.95))
 
 	var notch_len: float = maxf(4.5, pixels_per_meter * 2.4)
 	var bay_color: Color = Color(0.95, 0.86, 0.54, 0.96)

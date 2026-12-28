@@ -31,6 +31,7 @@ const MOUNTAIN_BOULDER_COUNT: int = 95
 var _total_prop_instances: int = 0
 var _ruin_count: int = 0
 var _mountain_flora_count: int = 0
+var _trench_pos_xz: Vector2 = Vector2(130.0, 190.0)
 
 
 func rebuild_environment(
@@ -39,6 +40,7 @@ func rebuild_environment(
 	blocked_points: Array[Vector2],
 	terrain_field: TerrainField3D
 ) -> void:
+	_trench_pos_xz = trench_pos_xz
 	for child: Node in get_children():
 		remove_child(child)
 		child.queue_free()
@@ -1041,6 +1043,12 @@ func _is_clear(
 	blocked_points: Array[Vector2],
 	entity_clearance: float
 ) -> bool:
+	var local_t: Vector2 = pos - _trench_pos_xz
+	if TrenchGeometry.distance_to_centerline(local_t) < trench_clearance:
+		return false
+	if TrenchGeometry.distance_to_nearest_vehicle_trench(local_t) < maxf(trench_clearance * 0.85, 6.5):
+		return false
+
 	for i: int in range(world_trench.size() - 1):
 		var closest: Vector2 = Geometry2D.get_closest_point_to_segment(pos, world_trench[i], world_trench[i + 1])
 		if pos.distance_to(closest) < trench_clearance:

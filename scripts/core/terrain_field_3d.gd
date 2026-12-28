@@ -8,10 +8,11 @@ const TEX_MOUNTAIN: Texture2D = preload("res://assets/textures/mountain_rock.png
 const VALLEY_CELLS: int = 104
 const MOUNTAIN_MARGIN: float = 95.0
 const MOUNTAIN_EDGE_CELLS: int = 18
-const TRENCH_FINE_STEP: float = 0.85
+const TRENCH_FINE_STEP: float = 1.05
 const TRENCH_FLATTEN_INNER: float = 9.5
 const TRENCH_FLATTEN_OUTER: float = 19.0
 const TRENCH_DEPRESS_HALF_WIDTH: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.72
+const COMM_DEPRESS_HALF_WIDTH: float = TrenchGeometry.COMM_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.58
 const TRENCH_DEPRESS_RADIUS: float = TrenchGeometry.CHANNEL_HALF_WIDTH + TrenchGeometry.WALL_THICKNESS + 0.65
 const TRENCH_DEPRESS_Y: float = TrenchGeometry.TRENCH_FLOOR_Y - 0.55
 
@@ -59,6 +60,9 @@ func get_surface_y(x: float, z: float) -> float:
 	var dist_to_trench: float = TrenchGeometry.distance_to_centerline(local_trench)
 	if dist_to_trench <= TrenchGeometry.CHANNEL_HALF_WIDTH + 0.15:
 		return TrenchGeometry.TRENCH_FLOOR_Y + 0.04
+	var veh_pit_y: float = TrenchGeometry.sample_vehicle_trench_surface_y(local_trench, 0.25)
+	if veh_pit_y < 900.0:
+		return veh_pit_y + 0.04
 	return get_terrain_height(x, z)
 
 
@@ -86,10 +90,14 @@ func get_terrain_height(x: float, z: float) -> float:
 
 	var playable_height: float = maxf(0.0, base_roll + 0.65) + hill_sum
 
-	# Smoothly flatten right around the dug-in trench corridor so the trench sits flush at Y = 0
-	var dist_to_trench: float = TrenchGeometry.distance_to_centerline(Vector2(x, z) - _trench_pos_xz)
+	# Smoothly flatten around the dug-in trench network AND both vehicle emplacements
+	var local_t: Vector2 = Vector2(x, z) - _trench_pos_xz
+	var dist_to_fort: float = minf(
+		TrenchGeometry.distance_to_centerline(local_t),
+		TrenchGeometry.distance_to_nearest_vehicle_trench(local_t)
+	)
 	var flatten_t: float = clampf(
-		(dist_to_trench - TRENCH_FLATTEN_INNER) / (TRENCH_FLATTEN_OUTER - TRENCH_FLATTEN_INNER),
+		(dist_to_fort - TRENCH_FLATTEN_INNER) / (TRENCH_FLATTEN_OUTER - TRENCH_FLATTEN_INNER),
 		0.0,
 		1.0
 	)
@@ -98,7 +106,7 @@ func get_terrain_height(x: float, z: float) -> float:
 
 	# Add dramatic perimeter mountains smoothly rising outside playable bounds
 	var mountain_h: float = _compute_mountain_elevation(x, z)
-	return playable_height + mountain_h
+	return playable_height + mountain_h * flatten_t
 
 
 func get_hill_count() -> int:
@@ -247,8 +255,8 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	var st: SurfaceTool = SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 
-	var xs: PackedFloat32Array = _build_axis_samples(_map_size_xz.x, _trench_pos_xz.x - 56.0, _trench_pos_xz.x + 60.0)
-	var zs: PackedFloat32Array = _build_axis_samples(_map_size_xz.y, _trench_pos_xz.y - 12.0, _trench_pos_xz.y + 14.0)
+	var xs: PackedFloat32Array = _build_axis_samples(_map_size_xz.x, _trench_pos_xz.x - 56.0, _trench_pos_xz.x + 58.0)
+	var zs: PackedFloat32Array = _build_axis_samples(_map_size_xz.y, _trench_pos_xz.y - 12.0, _trench_pos_xz.y + 50.0)
 	var count_x: int = xs.size()
 	var count_z: int = zs.size()
 
@@ -262,28 +270,49 @@ func _build_unified_terrain_mesh() -> ArrayMesh:
 	verts.resize(count_x * count_z)
 	colors.resize(count_x * count_z)
 
-	var strip_polys: Dictionary = TrenchGeometry.build_miter_strip_polys(TRENCH_DEPRESS_HALF_WIDTH, 0.8)
-	var strip_left: PackedVector2Array = strip_polys["left"] as PackedVector2Array
-	var strip_right: PackedVector2Array = strip_polys["right"] as PackedVector2Array
+	var main_strip: Dictionary = TrenchGeometry.build_miter_strip_for_polyline(
+		TrenchGeometry.get_centerline_points(), TRENCH_DEPRESS_HALF_WIDTH, 0.8, 0.8
+	)
+	var main_left: PackedVector2Array = main_strip["left"] as PackedVector2Array
+	var main_right: PackedVector2Array = main_strip["right"] as PackedVector2Array
+
+	var rear_strip: Dictionary = TrenchGeometry.build_miter_strip_for_polyline(
+		TrenchGeometry.get_rear_comm_points(), COMM_DEPRESS_HALF_WIDTH, 0.0, 0.8
+	)
+	var rear_left: PackedVector2Array = rear_strip["left"] as PackedVector2Array
+	var rear_right: PackedVector2Array = rear_strip["right"] as PackedVector2Array
+
+	var spur_strip: Dictionary = TrenchGeometry.build_miter_strip_for_polyline(
+		TrenchGeometry.get_side_spur_points(), COMM_DEPRESS_HALF_WIDTH, 0.0, 0.2
+	)
+	var spur_left: PackedVector2Array = spur_strip["left"] as PackedVector2Array
+	var spur_right: PackedVector2Array = spur_strip["right"] as PackedVector2Array
 
 	for iz: int in range(count_z):
 		var z: float = zs[iz]
-		var in_z_band: bool = absf(z - _trench_pos_xz.y) <= 13.0
+		var in_z_band: bool = z >= _trench_pos_xz.y - 13.0 and z <= _trench_pos_xz.y + 52.0
 		for ix: int in range(count_x):
 			var x: float = xs[ix]
 			var idx: int = iz * count_x + ix
 			var local_trench: Vector2 = Vector2(x, z) - _trench_pos_xz
 			var dist_dug: float = 1e9
 			var inside_trench_cut: bool = false
-			if in_z_band and local_trench.x >= -56.0 and local_trench.x <= 60.0:
+			var veh_pit_y: float = 999.0
+			if in_z_band and local_trench.x >= -56.0 and local_trench.x <= 58.0:
 				dist_dug = TrenchGeometry.distance_to_dug_channel(local_trench)
 				inside_trench_cut = (
 					dist_dug < TRENCH_DEPRESS_RADIUS
-					or TrenchGeometry.is_point_inside_cached_strip(local_trench, strip_left, strip_right)
+					or TrenchGeometry.is_point_inside_cached_strip(local_trench, main_left, main_right)
+					or TrenchGeometry.is_point_inside_cached_strip(local_trench, rear_left, rear_right)
+					or TrenchGeometry.is_point_inside_cached_strip(local_trench, spur_left, spur_right)
 				)
+				veh_pit_y = TrenchGeometry.sample_vehicle_trench_surface_y(local_trench, 0.65)
+				dist_dug = minf(dist_dug, TrenchGeometry.distance_to_nearest_vehicle_trench(local_trench))
 			var y: float = get_terrain_height(x, z)
 			if inside_trench_cut:
 				y = TRENCH_DEPRESS_Y
+			elif veh_pit_y < 900.0:
+				y = minf(y, veh_pit_y - 0.35)
 			_grid_heights[idx] = y
 			verts[idx] = Vector3(x, y, z)
 			colors[idx] = _compute_terrain_vertex_color(x, y, z, dist_dug)

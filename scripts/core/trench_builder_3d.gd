@@ -70,6 +70,17 @@ func rebuild_trench() -> void:
 	_add_mesh_node("FiringBaySandbagsMesh", _build_firing_bay_sandbags_mesh(), _create_sandbag_material())
 	_add_mesh_node("FiringBayMarkersMesh", _build_firing_bay_markers_mesh(), _create_marker_material())
 
+	# Rear communication trench ("Ход сообщения в тыл") + small side spur
+	_build_branch_channel("RearComm", TrenchGeometry.get_rear_comm_points(), TrenchGeometry.COMM_HALF_WIDTH, false, true)
+	_build_branch_channel("SideSpur", TrenchGeometry.get_side_spur_points(), 0.72, false, false)
+
+	# Covered dugout slit ("Перекрытая щель") + side niches ("Ниши")
+	_build_covered_slit()
+	_build_niches()
+
+	# Two dug-in vehicle fighting emplacements ("Запасной окоп для БМП" слева, "Окоп для БМП" справа)
+	_build_vehicle_trenches()
+
 
 func _add_mesh_node(node_name: String, mesh: ArrayMesh, material: Material) -> void:
 	var inst: MeshInstance3D = MeshInstance3D.new()
@@ -950,3 +961,377 @@ func _create_marker_material() -> StandardMaterial3D:
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return mat
+
+
+# =============================================================================
+# Rear Communication Trench, Covered Slit, Niches, and Vehicle Emplacements
+# =============================================================================
+
+func _build_branch_channel(
+	prefix: String,
+	center: PackedVector2Array,
+	w_inner: float,
+	ramp_start: bool,
+	ramp_end: bool
+) -> void:
+	if center.size() < 2:
+		return
+
+	var w_wall_out: float = w_inner + TrenchGeometry.WALL_THICKNESS
+	var w_berm_in: float = w_wall_out - 0.04
+	var w_berm_top: float = w_wall_out + TrenchGeometry.BERM_TOP_WIDTH * 0.85
+	var w_berm_mid: float = w_berm_top + TrenchGeometry.BERM_MID_WIDTH * 0.85
+	var w_berm_toe: float = w_berm_mid + TrenchGeometry.BERM_SLOPE_WIDTH * 0.85
+
+	var left_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_inner)
+	var right_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_inner)
+	var left_out: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_wall_out)
+	var right_out: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_wall_out)
+	var left_berm_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_in)
+	var right_berm_in: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_in)
+	var left_berm_top: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_top, 0.52)
+	var right_berm_top: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_top, 0.52)
+	var left_berm_mid: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_mid, OUTER_BERM_MITER_DENOM)
+	var right_berm_mid: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_mid, OUTER_BERM_MITER_DENOM)
+	var left_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, w_berm_toe, OUTER_BERM_MITER_DENOM)
+	var right_berm_toe: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -w_berm_toe, OUTER_BERM_MITER_DENOM)
+
+	# Trim start slightly outside parent junction so branch walls meet cleanly
+	var start_dir: Vector2 = (center[1] - center[0]).normalized()
+	if not ramp_start and center[0].distance_to(center[1]) > 2.2:
+		left_in[0] += start_dir * 1.15
+		right_in[0] += start_dir * 1.15
+		left_out[0] += start_dir * 1.15
+		right_out[0] += start_dir * 1.15
+		left_berm_in[0] += start_dir * 1.35
+		right_berm_in[0] += start_dir * 1.35
+		left_berm_top[0] += start_dir * 1.55
+		right_berm_top[0] += start_dir * 1.55
+		left_berm_mid[0] += start_dir * 1.75
+		right_berm_mid[0] += start_dir * 1.75
+		left_berm_toe[0] += start_dir * 1.85
+		right_berm_toe[0] += start_dir * 1.85
+
+	# Walls
+	var st_walls: SurfaceTool = SurfaceTool.new()
+	st_walls.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_vertical_strip(st_walls, left_in, FLOOR_Y, WALL_TOP_Y, true, 1.8)
+	_append_vertical_strip(st_walls, right_in, FLOOR_Y, WALL_TOP_Y, false, 1.8)
+	_append_vertical_strip(st_walls, left_out, FLOOR_Y * 0.45, WALL_TOP_Y, false, 1.8)
+	_append_vertical_strip(st_walls, right_out, FLOOR_Y * 0.45, WALL_TOP_Y, true, 1.8)
+	_append_upward_ribbon(st_walls, left_in, WALL_TOP_Y, left_out, WALL_TOP_Y, 1.8)
+	_append_upward_ribbon(st_walls, right_out, WALL_TOP_Y, right_in, WALL_TOP_Y, 1.8)
+	var last: int = left_in.size() - 1
+	if not ramp_end:
+		# Close dead-end tip (side spur)
+		_append_wall_endcap(st_walls, left_in[last], right_in[last], FLOOR_Y, WALL_TOP_Y, false)
+	st_walls.generate_normals()
+	_add_mesh_node(prefix + "LogWallsMesh", st_walls.commit(), _create_log_material())
+
+	# Berms
+	var st_berm: SurfaceTool = SurfaceTool.new()
+	st_berm.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_upward_colored_ribbon(st_berm, left_berm_in, WALL_TOP_Y, 0.0, left_berm_top, BERM_CREST_Y, 0.14, 3.0)
+	_append_upward_colored_ribbon(st_berm, left_berm_top, BERM_CREST_Y, 0.14, left_berm_mid, BERM_MID_Y, 0.62, 3.0)
+	_append_upward_colored_ribbon(st_berm, right_berm_in, WALL_TOP_Y, 0.0, right_berm_top, BERM_CREST_Y, 0.14, 3.0)
+	_append_upward_colored_ribbon(st_berm, right_berm_top, BERM_CREST_Y, 0.14, right_berm_mid, BERM_MID_Y, 0.62, 3.0)
+	if ramp_end:
+		var end_out_dir: Vector2 = (left_berm_in[last] - left_berm_in[last - 1]).normalized()
+		_append_clean_entrance_ramp(
+			st_berm,
+			left_berm_in[last], right_berm_in[last],
+			left_berm_top[last], right_berm_top[last],
+			left_berm_mid[last], right_berm_mid[last],
+			end_out_dir
+		)
+	st_berm.generate_normals()
+	_add_mesh_node(prefix + "EarthBermsMesh", st_berm.commit(), _create_earth_blend_material())
+
+	# Berm skirt
+	var st_skirt: SurfaceTool = SurfaceTool.new()
+	st_skirt.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_append_upward_colored_ribbon(st_skirt, left_berm_mid, BERM_MID_Y, 0.60, left_berm_toe, BERM_TOE_Y, 1.0, 3.0)
+	_append_upward_colored_ribbon(st_skirt, right_berm_mid, BERM_MID_Y, 0.60, right_berm_toe, BERM_TOE_Y, 1.0, 3.0)
+	if ramp_end:
+		var end_out_dir_s: Vector2 = (left_berm_mid[last] - left_berm_mid[last - 1]).normalized()
+		_append_entrance_skirt_apron(st_skirt, left_berm_mid[last], right_berm_mid[last], left_berm_toe[last], right_berm_toe[last], end_out_dir_s)
+	st_skirt.generate_normals()
+	_add_mesh_node(prefix + "BermSkirtMesh", st_skirt.commit(), _create_earth_skirt_material())
+
+	# Floor & duckboards
+	_add_mesh_node(prefix + "FloorMesh", _build_floor_mesh(left_in, right_in), _create_floor_material())
+	var st_duck: SurfaceTool = SurfaceTool.new()
+	st_duck.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var duck_half: float = minf(w_inner * 0.62, 0.60)
+	var duck_l: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, duck_half)
+	var duck_r: PackedVector2Array = TrenchGeometry.get_offset_polyline(center, -duck_half)
+	_append_upward_ribbon(st_duck, duck_l, DUCKBOARD_Y, duck_r, DUCKBOARD_Y, 1.8)
+	st_duck.generate_normals()
+	_add_mesh_node(prefix + "DuckboardsMesh", st_duck.commit(), _create_plank_material())
+
+
+func _build_covered_slit() -> void:
+	var spec: Dictionary = TrenchGeometry.get_covered_slit_spec()
+	var center: Vector2 = spec["center"] as Vector2
+	var dir: Vector2 = (spec["dir"] as Vector2).normalized()
+	var fwd: Vector2 = (spec["fwd_dir"] as Vector2).normalized()
+	var length: float = float(spec["length"])
+	var width: float = float(spec["width"])
+	var yaw: float = atan2(-dir.y, dir.x)
+
+	# Heavy log roof beams & support frame
+	var st_logs: SurfaceTool = SurfaceTool.new()
+	st_logs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var beam_count: int = 8
+	for i: int in range(beam_count):
+		var t: float = -0.5 + (float(i) + 0.5) / float(beam_count)
+		var b_pos: Vector2 = center + dir * (t * length)
+		var b_xform: Transform3D = Transform3D(Basis(Vector3.UP, yaw), Vector3(b_pos.x, 0.34, b_pos.y))
+		_append_transform_box(st_logs, b_xform, Vector3(length / float(beam_count) * 0.92, 0.24, width + 0.8))
+
+	# Side timber retaining walls around the covered slit
+	for side_sign: float in [-1.0, 1.0]:
+		var wall_p: Vector2 = center + dir * (side_sign * (length * 0.5 + 0.14))
+		var w_xform: Transform3D = Transform3D(Basis(Vector3.UP, yaw), Vector3(wall_p.x, -0.35, wall_p.y))
+		_append_transform_box(st_logs, w_xform, Vector3(0.28, 1.35, width + 0.5))
+	st_logs.generate_normals()
+	_add_mesh_node("CoveredSlitLogsMesh", st_logs.commit(), _create_log_material())
+
+	# Earth camouflage mound over the log roof
+	var st_mound: SurfaceTool = SurfaceTool.new()
+	st_mound.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var half_l: float = length * 0.5 + 0.35
+	var half_w: float = width * 0.5 + 0.45
+	var outer_l: float = half_l + 1.45
+	var outer_w: float = half_w + 1.45
+	var top_y: float = 0.68
+	var toe_y: float = 0.04
+
+	var p_top: Array[Vector2] = [
+		center - dir * half_l - fwd * half_w,
+		center + dir * half_l - fwd * half_w,
+		center + dir * half_l + fwd * half_w,
+		center - dir * half_l + fwd * half_w,
+	]
+	var p_out: Array[Vector2] = [
+		center - dir * outer_l - fwd * outer_w,
+		center + dir * outer_l - fwd * outer_w,
+		center + dir * outer_l + fwd * outer_w,
+		center - dir * outer_l + fwd * outer_w,
+	]
+	var c_earth: Color = Color(0.15, 1.0, 1.0, 1.0)
+	var c_grass: Color = Color(0.88, 1.0, 1.0, 1.0)
+
+	_append_upward_colored_quad(
+		st_mound,
+		Vector3(p_top[0].x, top_y, p_top[0].y),
+		Vector3(p_top[1].x, top_y, p_top[1].y),
+		Vector3(p_top[2].x, top_y, p_top[2].y),
+		Vector3(p_top[3].x, top_y, p_top[3].y),
+		c_earth, c_earth, c_earth, c_earth
+	)
+	for i: int in range(4):
+		var ni: int = (i + 1) % 4
+		_append_upward_colored_quad(
+			st_mound,
+			Vector3(p_top[i].x, top_y, p_top[i].y),
+			Vector3(p_top[ni].x, top_y, p_top[ni].y),
+			Vector3(p_out[ni].x, toe_y, p_out[ni].y),
+			Vector3(p_out[i].x, toe_y, p_out[i].y),
+			c_earth, c_earth, c_grass, c_grass
+		)
+	st_mound.generate_normals()
+	_add_mesh_node("CoveredSlitMoundMesh", st_mound.commit(), _create_earth_blend_material())
+
+
+func _build_niches() -> void:
+	var st: SurfaceTool = SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for niche: Dictionary in TrenchGeometry.get_niches_specs():
+		var pos: Vector2 = niche["pos"] as Vector2
+		var out_dir: Vector2 = (niche["out_dir"] as Vector2).normalized()
+		var w: float = float(niche["width"])
+		var d: float = float(niche["depth"])
+		var center: Vector2 = pos + out_dir * (TrenchGeometry.COMM_HALF_WIDTH + d * 0.5)
+		var yaw: float = atan2(-out_dir.x, -out_dir.y)
+		var xform: Transform3D = Transform3D(Basis(Vector3.UP, yaw), Vector3(center.x, 0.22, center.y))
+		# Timber overhead cover slab & side posts marking ammo/wounded/equipment niches
+		_append_transform_box(st, xform, Vector3(w, 0.18, d))
+		for sx: float in [-w * 0.45, w * 0.45]:
+			var post_xf: Transform3D = Transform3D(Basis(Vector3.UP, yaw), Vector3(center.x, -0.45, center.y)) * Transform3D(Basis.IDENTITY, Vector3(sx, 0.0, 0.0))
+			_append_transform_box(st, post_xf, Vector3(0.18, 1.30, 0.18))
+	st.generate_normals()
+	_add_mesh_node("TrenchNichesMesh", st.commit(), _create_log_material())
+
+
+func _build_vehicle_trenches() -> void:
+	var st_logs: SurfaceTool = SurfaceTool.new()
+	st_logs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_floor: SurfaceTool = SurfaceTool.new()
+	st_floor.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_planks: SurfaceTool = SurfaceTool.new()
+	st_planks.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var st_berm: SurfaceTool = SurfaceTool.new()
+	st_berm.begin(Mesh.PRIMITIVE_TRIANGLES)
+
+	for vt: Dictionary in TrenchGeometry.get_vehicle_trenches():
+		var origin: Vector2 = vt["local_pos"] as Vector2
+		var yaw: float = float(vt["yaw_rad"])
+		var hw: float = float(vt["half_width"])
+		var hl: float = float(vt["half_length"])
+		var ramp_len: float = float(vt["ramp_length"])
+		var fy: float = float(vt["floor_y"])
+		var wall_top: float = 0.22
+		var berm_crest_y: float = 0.62
+		var berm_toe_y: float = 0.04
+		var c_earth: Color = Color(0.08, 1.0, 1.0, 1.0)
+		var c_crest: Color = Color(0.22, 1.0, 1.0, 1.0)
+		var c_grass: Color = Color(0.92, 1.0, 1.0, 1.0)
+
+		var xf: Transform3D = Transform3D(Basis(Vector3.UP, -yaw), Vector3(origin.x, 0.0, origin.y))
+
+		# 1. Pit floor (-hw..+hw, -hl..+hl at fy) + rear drive-in ramp (+hl..+hl+ramp_len rising fy -> 0.02)
+		var p_fl: Vector3 = xf * Vector3(-hw, fy, -hl)
+		var p_fr: Vector3 = xf * Vector3(hw, fy, -hl)
+		var p_bl: Vector3 = xf * Vector3(-hw, fy, hl)
+		var p_br: Vector3 = xf * Vector3(hw, fy, hl)
+		var p_rl: Vector3 = xf * Vector3(-hw, 0.03, hl + ramp_len)
+		var p_rr: Vector3 = xf * Vector3(hw, 0.03, hl + ramp_len)
+
+		_append_upward_colored_quad(st_floor, p_fl, p_fr, p_br, p_bl, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+		_append_upward_colored_quad(st_floor, p_bl, p_br, p_rr, p_rl, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+
+		# Heavy timber wheel/track plank runners on pit floor & ramp
+		for track_x: float in [-1.35, 1.35]:
+			var tw: float = 0.58
+			var t_fl: Vector3 = xf * Vector3(track_x - tw, fy + 0.035, -hl + 0.4)
+			var t_fr: Vector3 = xf * Vector3(track_x + tw, fy + 0.035, -hl + 0.4)
+			var t_bl: Vector3 = xf * Vector3(track_x - tw, fy + 0.035, hl)
+			var t_br: Vector3 = xf * Vector3(track_x + tw, fy + 0.035, hl)
+			var t_rl: Vector3 = xf * Vector3(track_x - tw, 0.06, hl + ramp_len - 0.3)
+			var t_rr: Vector3 = xf * Vector3(track_x + tw, 0.06, hl + ramp_len - 0.3)
+			_append_upward_colored_quad(st_planks, t_fl, t_fr, t_br, t_bl, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+			_append_upward_colored_quad(st_planks, t_bl, t_br, t_rr, t_rl, Color.WHITE, Color.WHITE, Color.WHITE, Color.WHITE)
+
+		# 2. Timber-revetted walls on front (-Z), left (-X), right (+X) + tapered ramp side walls
+		var wall_h: float = wall_top - fy
+		var wall_cy: float = (wall_top + fy) * 0.5
+		var wt: float = 0.30
+		# Front wall
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(0.0, wall_cy, -hl - wt * 0.5)), Vector3(hw * 2.0 + wt * 2.0, wall_h, wt))
+		# Left & right pit walls
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(-hw - wt * 0.5, wall_cy, 0.0)), Vector3(wt, wall_h, hl * 2.0))
+		_append_transform_box(st_logs, xf * Transform3D(Basis.IDENTITY, Vector3(hw + wt * 0.5, wall_cy, 0.0)), Vector3(wt, wall_h, hl * 2.0))
+
+		# Tapered earthen ramp cheek triangles sealing the ramp sides
+		_append_upward_colored_triangle(
+			st_berm,
+			xf * Vector3(-hw, fy, hl),
+			xf * Vector3(-hw, wall_top, hl),
+			xf * Vector3(-hw, 0.03, hl + ramp_len),
+			Vector2(0.0, 0.0), Vector2(0.0, 1.0), Vector2(1.0, 0.0),
+			c_earth, c_earth, c_grass
+		)
+		_append_upward_colored_triangle(
+			st_berm,
+			xf * Vector3(hw, fy, hl),
+			xf * Vector3(hw, 0.03, hl + ramp_len),
+			xf * Vector3(hw, wall_top, hl),
+			Vector2(0.0, 0.0), Vector2(1.0, 0.0), Vector2(0.0, 1.0),
+			c_earth, c_grass, c_earth
+		)
+
+		# 3. Horseshoe earthen parapet / berm wrapping around front and both sides (hull-down armor cover!)
+		var in_x: float = hw + wt * 0.7
+		var cr_x: float = in_x + 1.15
+		var out_x: float = cr_x + 3.15
+		var in_zf: float = -hl - wt * 0.7
+		var cr_zf: float = in_zf - 1.35
+		var out_zf: float = cr_zf - 3.35
+		var back_z: float = hl + 0.6
+		var back_out_z: float = hl + ramp_len * 0.75
+
+		# Inner horseshoe ring -> crest -> outer toe (4 key vertices on U-shape)
+		var ring_in: Array[Vector3] = [
+			xf * Vector3(-in_x, wall_top, back_z),
+			xf * Vector3(-in_x, wall_top, in_zf),
+			xf * Vector3(in_x, wall_top, in_zf),
+			xf * Vector3(in_x, wall_top, back_z),
+		]
+		var ring_crest: Array[Vector3] = [
+			xf * Vector3(-cr_x, 0.24, back_z + 1.2),
+			xf * Vector3(-cr_x, berm_crest_y, cr_zf),
+			xf * Vector3(cr_x, berm_crest_y, cr_zf),
+			xf * Vector3(cr_x, 0.24, back_z + 1.2),
+		]
+		var ring_out: Array[Vector3] = [
+			xf * Vector3(-out_x, berm_toe_y, back_out_z),
+			xf * Vector3(-out_x, berm_toe_y, out_zf),
+			xf * Vector3(out_x, berm_toe_y, out_zf),
+			xf * Vector3(out_x, berm_toe_y, back_out_z),
+		]
+
+		for seg_i: int in range(3):
+			_append_upward_colored_quad(
+				st_berm,
+				ring_in[seg_i], ring_in[seg_i + 1], ring_crest[seg_i + 1], ring_crest[seg_i],
+				c_earth, c_earth, c_crest, c_crest
+			)
+			_append_upward_colored_quad(
+				st_berm,
+				ring_crest[seg_i], ring_crest[seg_i + 1], ring_out[seg_i + 1], ring_out[seg_i],
+				c_crest, c_crest, c_grass, c_grass
+			)
+		# Tapered rear apron closing left & right berm ends down to ramp exit
+		_append_upward_colored_quad(
+			st_berm,
+			ring_in[0], ring_crest[0], ring_out[0], xf * Vector3(-hw, 0.03, hl + ramp_len),
+			c_earth, c_crest, c_grass, c_grass
+		)
+		_append_upward_colored_quad(
+			st_berm,
+			ring_in[3], xf * Vector3(hw, 0.03, hl + ramp_len), ring_out[3], ring_crest[3],
+			c_earth, c_grass, c_grass, c_crest
+		)
+
+	st_logs.generate_normals()
+	st_floor.generate_normals()
+	st_planks.generate_normals()
+	st_berm.generate_normals()
+	_add_mesh_node("VehicleTrenchesLogsMesh", st_logs.commit(), _create_log_material())
+	_add_mesh_node("VehicleTrenchesFloorMesh", st_floor.commit(), _create_floor_material())
+	_add_mesh_node("VehicleTrenchesPlanksMesh", st_planks.commit(), _create_plank_material())
+	_add_mesh_node("VehicleTrenchesBermsMesh", st_berm.commit(), _create_earth_blend_material())
+
+
+func _append_transform_box(st: SurfaceTool, xform: Transform3D, size: Vector3) -> void:
+	var hx: float = size.x * 0.5
+	var hy: float = size.y * 0.5
+	var hz: float = size.z * 0.5
+	var v0: Vector3 = xform * Vector3(-hx, -hy, -hz)
+	var v1: Vector3 = xform * Vector3(hx, -hy, -hz)
+	var v2: Vector3 = xform * Vector3(hx, hy, -hz)
+	var v3: Vector3 = xform * Vector3(-hx, hy, -hz)
+	var v4: Vector3 = xform * Vector3(-hx, -hy, hz)
+	var v5: Vector3 = xform * Vector3(hx, -hy, hz)
+	var v6: Vector3 = xform * Vector3(hx, hy, hz)
+	var v7: Vector3 = xform * Vector3(-hx, hy, hz)
+	var faces: Array = [
+		[v4, v5, v6, v7], # +Z
+		[v1, v0, v3, v2], # -Z
+		[v0, v4, v7, v3], # -X
+		[v5, v1, v2, v6], # +X
+		[v3, v7, v6, v2], # +Y
+		[v0, v1, v5, v4], # -Y
+	]
+	for f: Array in faces:
+		var a: Vector3 = f[0] as Vector3
+		var b: Vector3 = f[1] as Vector3
+		var c: Vector3 = f[2] as Vector3
+		var d: Vector3 = f[3] as Vector3
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(a)
+		st.set_uv(Vector2(1.0, 0.0)); st.add_vertex(b)
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(c)
+		st.set_uv(Vector2(0.0, 0.0)); st.add_vertex(a)
+		st.set_uv(Vector2(1.0, 1.0)); st.add_vertex(c)
+		st.set_uv(Vector2(0.0, 1.0)); st.add_vertex(d)
