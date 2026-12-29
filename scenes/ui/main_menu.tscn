@@ -1,0 +1,278 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/main_menu.gd" id="1_menu"]
+[ext_resource type="Script" path="res://scripts/ui/main_menu_bg.gd" id="2_bg"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_modal"]
+content_margin_left = 26.0
+content_margin_top = 22.0
+content_margin_right = 26.0
+content_margin_bottom = 22.0
+bg_color = Color(0.032, 0.06, 0.05, 0.96)
+border_width_left = 2
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.84, 0.56, 0.88)
+corner_radius_top_left = 8
+corner_radius_top_right = 8
+corner_radius_bottom_right = 8
+corner_radius_bottom_left = 8
+shadow_color = Color(0.08, 0.58, 0.36, 0.24)
+shadow_size = 18
+
+[node name="MainMenu" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("1_menu")
+
+[node name="Background" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_bg")
+
+[node name="ContentMargin" type="MarginContainer" parent="."]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 120
+theme_override_constants/margin_top = 80
+theme_override_constants/margin_right = 120
+theme_override_constants/margin_bottom = 68
+
+[node name="MainColumn" type="VBoxContainer" parent="ContentMargin"]
+layout_mode = 2
+size_flags_horizontal = 0
+size_flags_vertical = 4
+mouse_filter = 2
+theme_override_constants/separation = 40
+
+[node name="HeaderBlock" type="VBoxContainer" parent="ContentMargin/MainColumn"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 10
+
+[node name="SystemTag" type="Label" parent="ContentMargin/MainColumn/HeaderBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.32, 0.94, 0.64, 0.85)
+theme_override_font_sizes/font_size = 13
+text = "MTG // ТАКТИЧЕСКИЙ ТЕРМИНАЛ УПРАВЛЕНИЯ БПЛА"
+
+[node name="TitleLabel" type="Label" parent="ContentMargin/MainColumn/HeaderBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.93, 0.99, 0.96, 1)
+theme_override_font_sizes/font_size = 54
+text = "MILITARY TRAINING GROUND"
+
+[node name="SubtitleLabel" type="Label" parent="ContentMargin/MainColumn/HeaderBlock"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.64, 0.78, 0.72, 0.9)
+theme_override_font_sizes/font_size = 18
+text = "Тактический 3D-симулятор мотострелкового отделения, бронетехники и воздушной разведки"
+
+[node name="AccentLine" type="ColorRect" parent="ContentMargin/MainColumn/HeaderBlock"]
+custom_minimum_size = Vector2(460, 2)
+layout_mode = 2
+size_flags_horizontal = 0
+color = Color(0.24, 0.92, 0.58, 0.92)
+
+[node name="ButtonsColumn" type="VBoxContainer" parent="ContentMargin/MainColumn"]
+custom_minimum_size = Vector2(360, 0)
+layout_mode = 2
+size_flags_horizontal = 0
+theme_override_constants/separation = 14
+
+[node name="StartButton" type="Button" parent="ContentMargin/MainColumn/ButtonsColumn"]
+custom_minimum_size = Vector2(360, 56)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+alignment = 0
+text = "НАЧАТЬ УЧЕНИЯ"
+
+[node name="ControlsButton" type="Button" parent="ContentMargin/MainColumn/ButtonsColumn"]
+custom_minimum_size = Vector2(360, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 17
+alignment = 0
+text = "УПРАВЛЕНИЕ"
+
+[node name="AboutButton" type="Button" parent="ContentMargin/MainColumn/ButtonsColumn"]
+custom_minimum_size = Vector2(360, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 17
+alignment = 0
+text = "О ПРОГРАММЕ"
+
+[node name="QuitButton" type="Button" parent="ContentMargin/MainColumn/ButtonsColumn"]
+custom_minimum_size = Vector2(360, 48)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 17
+alignment = 0
+text = "ВЫХОД"
+
+[node name="FooterStatus" type="Label" parent="."]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -460.0
+offset_top = -54.0
+offset_right = -44.0
+offset_bottom = -30.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_colors/font_color = Color(0.42, 0.74, 0.58, 0.72)
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 2
+text = "GODOT 4.8 · OPENGL COMPATIBILITY · 1920×1080 · БПЛА НА СВЯЗИ"
+
+[node name="ModalDimmer" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.01, 0.02, 0.018, 0.72)
+
+[node name="ControlsModal" type="PanelContainer" parent="ModalDimmer"]
+visible = false
+custom_minimum_size = Vector2(680, 0)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -340.0
+offset_top = -220.0
+offset_right = 340.0
+offset_bottom = 220.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="ControlsVBox" type="VBoxContainer" parent="ModalDimmer/ControlsModal"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="ControlsHeader" type="HBoxContainer" parent="ModalDimmer/ControlsModal/ControlsVBox"]
+layout_mode = 2
+
+[node name="ControlsTitle" type="Label" parent="ModalDimmer/ControlsModal/ControlsVBox/ControlsHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.36, 0.96, 0.66, 1)
+theme_override_font_sizes/font_size = 20
+text = "УПРАВЛЕНИЕ БПЛА И ОТДЕЛЕНИЕМ"
+
+[node name="CloseControlsButton" type="Button" parent="ModalDimmer/ControlsModal/ControlsVBox/ControlsHeader"]
+layout_mode = 2
+focus_mode = 0
+text = "Закрыть"
+
+[node name="ControlsSep" type="HSeparator" parent="ModalDimmer/ControlsModal/ControlsVBox"]
+layout_mode = 2
+
+[node name="ControlsBody" type="Label" parent="ModalDimmer/ControlsModal/ControlsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.94, 0.90, 0.96)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = "ПОЛЁТ И КАМЕРА БПЛА (высота 55 м над землёй)
+  WASD / Стрелки — перемещение дрона по карте
+  Shift — ускоренный полёт
+  Q / E или зажатое колесо мыши (MMB) — поворот и наклон камеры на месте
+  V — переключение вида: 3-е лицо (полёт за дроном) / 1-е лицо (оптика БПЛА)
+  Колесо мыши — дистанция слежения (3-е лицо) / оптический зум 1×–4.5× (1-е лицо)
+
+РАССТАНОВКА И ТАКТИЧЕСКИЕ ПРИКАЗЫ
+  ЛКМ — выбрать юнит или поставить выбранный объект (боец, техника, мина, проволока)
+  ПКМ в режиме расстановки — убрать объект под курсором (3D и радар)
+  ПКМ в режиме «Выбор» — задать цель движения выделенному союзнику
+  Space — старт / пауза симуляции боя
+  Esc — снять выделение / закрыть окно"
+
+[node name="AboutModal" type="PanelContainer" parent="ModalDimmer"]
+visible = false
+custom_minimum_size = Vector2(680, 0)
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -340.0
+offset_top = -190.0
+offset_right = 340.0
+offset_bottom = 190.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_styles/panel = SubResource("StyleBoxFlat_modal")
+
+[node name="AboutVBox" type="VBoxContainer" parent="ModalDimmer/AboutModal"]
+layout_mode = 2
+theme_override_constants/separation = 14
+
+[node name="AboutHeader" type="HBoxContainer" parent="ModalDimmer/AboutModal/AboutVBox"]
+layout_mode = 2
+
+[node name="AboutTitle" type="Label" parent="ModalDimmer/AboutModal/AboutVBox/AboutHeader"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.36, 0.96, 0.66, 1)
+theme_override_font_sizes/font_size = 20
+text = "О ПРОГРАММЕ"
+
+[node name="CloseAboutButton" type="Button" parent="ModalDimmer/AboutModal/AboutVBox/AboutHeader"]
+layout_mode = 2
+focus_mode = 0
+text = "Закрыть"
+
+[node name="AboutSep" type="HSeparator" parent="ModalDimmer/AboutModal/AboutVBox"]
+layout_mode = 2
+
+[node name="AboutBody" type="Label" parent="ModalDimmer/AboutModal/AboutVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.86, 0.94, 0.90, 0.96)
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 3
+text = "Military Training Ground (MTG) — учебный 3D-симулятор тактических действий мотострелкового отделения в обороне с наблюдением с разведывательного БПЛА.
+
+ВОЗМОЖНОСТИ
+  • Оборудованный опорный пункт: основной окоп с 4 стрелковыми выступами, ход сообщения в тыл, перекрытая щель и 2 окопа для бронетехники.
+  • Отделение (до 9 ролей), инженерные заграждения (мины и колючая проволока) и 15 моделей бронетехники (БТР-82А/80А/50ПК/152, БРДМ-2, БМП-2/3, Bradley, Marder 1A3, Т-72Б, Т-80У, Т-90С/М, Abrams, Leopard 2).
+  • Тактический ИИ («Игрок против ИИ» и «ИИ против ИИ»), динамический радар с условными знаками ВС РФ и разведка с БПЛА (1-е и 3-е лицо).
+
+Движок: Godot 4.8 (GDScript, режим Compatibility / OpenGL 3.3)."
+
+[node name="FadeOverlay" type="ColorRect" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.01, 0.02, 0.016, 1)

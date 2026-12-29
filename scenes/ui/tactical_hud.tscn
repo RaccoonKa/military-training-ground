@@ -107,6 +107,12 @@ theme_override_styles/panel = SubResource("StyleBoxFlat_pill")
 layout_mode = 2
 theme_override_constants/separation = 6
 
+[node name="MenuButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox"]
+layout_mode = 2
+focus_mode = 0
+tooltip_text = "Вернуться в главное меню"
+text = "Меню"
+
 [node name="SimToggleButton" type="Button" parent="RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox"]
 layout_mode = 2
 focus_mode = 0

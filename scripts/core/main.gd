@@ -27,6 +27,7 @@ func _ready() -> void:
 	tactical_hud.scenario_selected.connect(_on_scenario_selected)
 	tactical_hud.auto_deploy_requested.connect(auto_deploy_forces)
 	tactical_hud.reset_requested.connect(reset_scenario)
+	tactical_hud.menu_requested.connect(_on_menu_requested)
 
 	if _active_scenario != null:
 		battle_state.load_scenario(_active_scenario)
@@ -62,3 +63,8 @@ func load_scenario_by_index(index: int) -> void:
 
 func _on_scenario_selected(index: int) -> void:
 	load_scenario_by_index(index)
+
+
+func _on_menu_requested() -> void:
+	simulation.pause()
+	get_tree().change_scene_to_file("res://scenes/ui/main_menu.tscn")

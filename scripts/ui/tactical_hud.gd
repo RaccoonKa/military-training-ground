@@ -13,8 +13,10 @@ signal show_ai_paths_changed(enabled: bool)
 signal scenario_selected(scenario_index: int)
 signal auto_deploy_requested()
 signal reset_requested()
+signal menu_requested()
 
 @onready var uav_overlay: UavOverlay = $UavOverlay
+@onready var menu_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/MenuButton
 @onready var sim_toggle_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimToggleButton
 @onready var sim_reset_button: Button = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimResetButton
 @onready var sim_status_label: Label = $RootMargin/OverlayRoot/TopBarRow/SimPill/SimHBox/SimStatusLabel
@@ -77,6 +79,7 @@ func _ready() -> void:
 	_apply_modern_button_styles()
 	_populate_vehicle_options()
 
+	menu_button.pressed.connect(_on_menu_button_pressed)
 	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
 	sim_mode_option.item_selected.connect(_on_sim_mode_option_selected)
@@ -270,6 +273,7 @@ func _apply_modern_button_styles() -> void:
 	var btn_disabled: StyleBoxFlat = _make_button_box(Color(0.06, 0.075, 0.07, 0.55), Color(0.16, 0.20, 0.19, 0.40))
 
 	var standard_buttons: Array[Button] = [
+		menu_button,
 		sim_reset_button,
 		sim_mode_option,
 		drone_view_button,
@@ -892,6 +896,11 @@ func _on_sim_toggle_pressed() -> void:
 func _on_sim_reset_pressed() -> void:
 	_close_dropdowns()
 	reset_requested.emit()
+
+
+func _on_menu_button_pressed() -> void:
+	_close_dropdowns()
+	menu_requested.emit()
 
 
 func _on_engineering_menu_pressed() -> void:
