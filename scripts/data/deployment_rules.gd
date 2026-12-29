@@ -37,6 +37,12 @@ static func is_vehicle_type(entity_type: TacticalTypes.EntityType) -> bool:
 static func get_all_vehicle_variants() -> Array[Dictionary]:
 	return [
 		{
+			"variant": "BTR-82A", "label": "БТР-82А", "short": "БТР-82",
+			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.65,
+			"model_path": "res://assets/models/apc/btr_82a/btr_82a.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "",
+		},
+		{
 			"variant": "BTR-80A", "label": "БТР-80А", "short": "БТР-80",
 			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.45,
 			"model_path": "res://assets/models/apc/btr_80a/btr_80a.glb",
@@ -89,6 +95,24 @@ static func get_all_vehicle_variants() -> Array[Dictionary]:
 			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.20,
 			"model_path": "res://assets/models/tanks/t72/t-72.glb",
 			"subnode": "", "yaw_deg": 180.0, "turret_node": "Turret",
+		},
+		{
+			"variant": "T-80U", "label": "Танк Т-80У", "short": "Т-80У",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.65,
+			"model_path": "res://assets/models/tanks/t80u/t80u.glb",
+			"subnode": "", "yaw_deg": 180.0, "turret_node": "",
+		},
+		{
+			"variant": "T-90S", "label": "Танк Т-90С", "short": "Т-90С",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.53,
+			"model_path": "res://assets/models/tanks/t90s/t90s.glb",
+			"subnode": "", "yaw_deg": 90.0, "turret_node": "Tourelle_01_46",
+		},
+		{
+			"variant": "T-90M", "label": "Танк Т-90М", "short": "Т-90М",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.53,
+			"model_path": "res://assets/models/tanks/t90m/t90m.glb",
+			"subnode": "", "yaw_deg": 180.0, "turret_node": "__NONE__",
 		},
 		{
 			"variant": "M1A2_ABRAMS", "label": "Танк M1A2 Abrams", "short": "Abrams",

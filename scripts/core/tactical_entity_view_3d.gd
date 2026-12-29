@@ -932,6 +932,8 @@ func _refresh_turret_node() -> void:
 		return
 
 	var search_root: Node = _custom_model_mount if (_has_custom_model and _custom_model_mount != null) else visual_root
+	if _preferred_turret_node_name == "__NONE__":
+		return
 	if not _preferred_turret_node_name.is_empty():
 		var pref_exact: Node3D = _find_named_node3d_recursive(search_root, _preferred_turret_node_name.to_lower(), true)
 		if pref_exact != null:
