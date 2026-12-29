@@ -1,7 +1,7 @@
 [gd_scene load_steps=13 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
-[ext_resource type="PackedScene" path="res://assets/models/t-72.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://assets/models/tanks/t72/t-72.glb" id="2_model"]
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_hull"]
 albedo_color = Color(0.32, 0.24, 0.22, 1)

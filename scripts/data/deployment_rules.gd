@@ -36,13 +36,72 @@ static func is_vehicle_type(entity_type: TacticalTypes.EntityType) -> bool:
 
 static func get_all_vehicle_variants() -> Array[Dictionary]:
 	return [
-		{"variant": "BTR-80A", "label": "БТР-80А", "short": "БТР-80", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.45},
-		{"variant": "BTR-50PK", "label": "БТР-50ПК", "short": "БТР-50", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.08},
-		{"variant": "BTR-152", "label": "БТР-152", "short": "БТР-152", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 6.83},
-		{"variant": "BRDM", "label": "БРДМ-2", "short": "БРДМ", "type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 5.75},
-		{"variant": "BMP-2", "label": "БМП-2", "short": "БМП-2", "type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 6.75},
-		{"variant": "BMP-3", "label": "БМП-3", "short": "БМП-3", "type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 7.14},
-		{"variant": "T-72", "label": "Танк Т-72Б", "short": "Т-72", "type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.20},
+		{
+			"variant": "BTR-80A", "label": "БТР-80А", "short": "БТР-80",
+			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.45,
+			"model_path": "res://assets/models/apc/btr_80a/btr_80a.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "turret",
+		},
+		{
+			"variant": "BTR-50PK", "label": "БТР-50ПК", "short": "БТР-50",
+			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 7.08,
+			"model_path": "res://assets/models/apc/btr_50pk/btr_50pk.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "",
+		},
+		{
+			"variant": "BTR-152", "label": "БТР-152", "short": "БТР-152",
+			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 6.83,
+			"model_path": "res://assets/models/apc/btr_152/btr_152.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "",
+		},
+		{
+			"variant": "BRDM", "label": "БРДМ-2", "short": "БРДМ",
+			"type": TacticalTypes.EntityType.VEHICLE_BTR, "length": 5.75,
+			"model_path": "res://assets/models/apc/brdm_2/brdm_2.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "",
+		},
+		{
+			"variant": "BMP-2", "label": "БМП-2", "short": "БМП-2",
+			"type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 6.75,
+			"model_path": "res://assets/models/ifv/bmp_2/bmp_2.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "turret",
+		},
+		{
+			"variant": "BMP-3", "label": "БМП-3", "short": "БМП-3",
+			"type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 7.14,
+			"model_path": "res://assets/models/ifv/bmp_3/bmp_3.glb",
+			"subnode": "", "yaw_deg": 0.0, "turret_node": "turret",
+		},
+		{
+			"variant": "M2A3_BRADLEY", "label": "БМП M2A3 Bradley", "short": "Bradley",
+			"type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 6.55,
+			"model_path": "res://assets/models/ifv/bradley/bradley.glb",
+			"subnode": "", "yaw_deg": 90.0, "turret_node": "Bredley_Tower",
+		},
+		{
+			"variant": "MARDER_1A3", "label": "БМП Marder 1A3", "short": "Marder",
+			"type": TacticalTypes.EntityType.VEHICLE_BMP, "length": 6.88,
+			"model_path": "res://assets/models/ifv/marder/marder_1a3.glb",
+			"subnode": "", "yaw_deg": 90.0, "turret_node": "turret",
+		},
+		{
+			"variant": "T-72", "label": "Танк Т-72Б", "short": "Т-72",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.20,
+			"model_path": "res://assets/models/tanks/t72/t-72.glb",
+			"subnode": "", "yaw_deg": 180.0, "turret_node": "Turret",
+		},
+		{
+			"variant": "M1A2_ABRAMS", "label": "Танк M1A2 Abrams", "short": "Abrams",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.77,
+			"model_path": "res://assets/models/tanks/abrams/abrams.glb",
+			"subnode": "", "yaw_deg": 90.0, "turret_node": "Abrams_Tower",
+		},
+		{
+			"variant": "LEOPARD_2", "label": "Танк Leopard 2", "short": "Leopard",
+			"type": TacticalTypes.EntityType.VEHICLE_TANK, "length": 9.95,
+			"model_path": "res://assets/models/tanks/leopard/leopard.glb",
+			"subnode": "", "yaw_deg": 180.0, "turret_node": "Body 2",
+		},
 	]
 
 

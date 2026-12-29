@@ -17,7 +17,7 @@ const ATTITUDE_SMOOTH: float = 8.5
 const BOB_AMPLITUDE: float = 0.045
 const BOB_FREQUENCY: float = 2.2
 
-@export var drone_model_scene: PackedScene = preload("res://assets/models/drone.glb")
+@export var drone_model_scene: PackedScene = preload("res://assets/models/drones/recon_drone/drone.glb")
 
 @onready var attitude_pivot: Node3D = $AttitudePivot
 @onready var model_holder: Node3D = $AttitudePivot/ModelHolder

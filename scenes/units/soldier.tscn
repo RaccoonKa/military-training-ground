@@ -1,7 +1,7 @@
 [gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/core/tactical_entity_view_3d.gd" id="1_view"]
-[ext_resource type="PackedScene" path="res://assets/models/soldier.glb" id="2_model"]
+[ext_resource type="PackedScene" path="res://assets/models/soldiers/soldier/soldier.glb" id="2_model"]
 
 [sub_resource type="CapsuleMesh" id="CapsuleMesh_body"]
 radius = 0.32

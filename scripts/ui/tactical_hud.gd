@@ -75,6 +75,7 @@ var _active_placement_tool: DeploymentRules.PlacementTool = DeploymentRules.Plac
 
 func _ready() -> void:
 	_apply_modern_button_styles()
+	_populate_vehicle_options()
 
 	sim_toggle_button.pressed.connect(_on_sim_toggle_pressed)
 	sim_reset_button.pressed.connect(_on_sim_reset_pressed)
@@ -461,6 +462,26 @@ func _get_selected_role_for_tool(tool: DeploymentRules.PlacementTool) -> Tactica
 	if tool == DeploymentRules.PlacementTool.PLACE_ENEMY_SOLDIER and enemy_role_option != null:
 		return enemy_role_option.get_selected_id() as TacticalTypes.SoldierRole
 	return TacticalTypes.SoldierRole.RIFLEMAN
+
+
+func _populate_vehicle_options() -> void:
+	var variants: Array[Dictionary] = DeploymentRules.get_all_vehicle_variants()
+	if ally_vehicle_option != null:
+		ally_vehicle_option.clear()
+		for i: int in range(variants.size()):
+			ally_vehicle_option.add_item(String(variants[i]["label"]), i)
+		if ally_vehicle_option.item_count > 0:
+			ally_vehicle_option.select(0)
+
+	if enemy_vehicle_option != null:
+		enemy_vehicle_option.clear()
+		var abrams_idx: int = 0
+		for i: int in range(variants.size()):
+			enemy_vehicle_option.add_item(String(variants[i]["label"]), i)
+			if String(variants[i]["variant"]) == "M1A2_ABRAMS":
+				abrams_idx = i
+		if enemy_vehicle_option.item_count > 0:
+			enemy_vehicle_option.select(abrams_idx)
 
 
 func _get_vehicle_variant_by_option_id(option_id: int) -> String:

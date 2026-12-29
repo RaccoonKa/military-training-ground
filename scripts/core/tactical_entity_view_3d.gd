@@ -56,6 +56,9 @@ var _inactive_material: StandardMaterial3D = null
 var _has_custom_model: bool = false
 var _custom_model_mount: Node3D = null
 var _contact_shadow: MeshInstance3D = null
+var _loaded_variant_key: String = ""
+var _preferred_turret_node_name: String = ""
+static var _model_scene_cache: Dictionary[String, PackedScene] = {}
 var _animation_player: AnimationPlayer = null
 var _soldier_animator: SoldierAnimator3D = null
 var _idle_anim_name: StringName = &""
@@ -332,19 +335,31 @@ func apply_data(
 	_last_position_xz = entity.position_xz
 	_has_last_position = true
 
-	# Dynamically switch pack subnode (e.g. BTR-80A / BTR-50PK / BTR-152 / BRDM / BMP-2 / BMP-3) when model_variant is set
-	if (
-		model_scene != null
-		and DeploymentRules.is_vehicle_type(entity.entity_type)
-		and not entity.model_variant.is_empty()
-		and entity.model_variant != "T-72"
-		and entity.model_variant != model_subnode_name
-	):
-		model_subnode_name = entity.model_variant
-		var variant_len: float = DeploymentRules.get_vehicle_variant_length(entity.model_variant)
-		if variant_len > 0.0:
-			model_target_size = variant_len
-		mount_model_scene(model_scene)
+	# Dynamically load or switch vehicle model & subnode for any variant (BTR, BMP, Bradley, Marder, T-72, Abrams, Leopard 2)
+	if DeploymentRules.is_vehicle_type(entity.entity_type) and not entity.model_variant.is_empty() and entity.model_variant != _loaded_variant_key:
+		var vinfo: Dictionary = DeploymentRules.get_vehicle_variant_info(entity.model_variant)
+		if not vinfo.is_empty():
+			_loaded_variant_key = entity.model_variant
+			var v_model_path: String = String(vinfo.get("model_path", ""))
+			var v_subnode: String = String(vinfo.get("subnode", ""))
+			var v_len: float = float(vinfo.get("length", 0.0))
+			var v_yaw: float = float(vinfo.get("yaw_deg", model_yaw_offset_deg))
+			_preferred_turret_node_name = String(vinfo.get("turret_node", ""))
+			model_subnode_name = v_subnode
+			model_yaw_offset_deg = v_yaw
+			if v_len > 0.0:
+				model_target_size = v_len
+			var target_scene: PackedScene = model_scene
+			if not v_model_path.is_empty():
+				if not _model_scene_cache.has(v_model_path):
+					var loaded_res: Resource = load(v_model_path)
+					if loaded_res is PackedScene:
+						_model_scene_cache[v_model_path] = loaded_res as PackedScene
+				if _model_scene_cache.has(v_model_path):
+					target_scene = _model_scene_cache[v_model_path]
+			if target_scene != null:
+				model_scene = target_scene
+				mount_model_scene(model_scene)
 
 	var is_hidden_enemy: bool = (
 		entity.faction == TacticalTypes.Faction.ENEMY
@@ -917,11 +932,20 @@ func _refresh_turret_node() -> void:
 		return
 
 	var search_root: Node = _custom_model_mount if (_has_custom_model and _custom_model_mount != null) else visual_root
-	var exact: Node3D = _find_named_node3d_recursive(search_root, "turret", true)
-	if exact != null:
-		_turret_node = exact
-	else:
-		_turret_node = _find_named_node3d_recursive(search_root, "turret", false)
+	if not _preferred_turret_node_name.is_empty():
+		var pref_exact: Node3D = _find_named_node3d_recursive(search_root, _preferred_turret_node_name.to_lower(), true)
+		if pref_exact != null:
+			_turret_node = pref_exact
+		else:
+			_turret_node = _find_named_node3d_recursive(search_root, _preferred_turret_node_name.to_lower(), false)
+	if _turret_node == null:
+		var exact: Node3D = _find_named_node3d_recursive(search_root, "turret", true)
+		if exact != null:
+			_turret_node = exact
+		else:
+			_turret_node = _find_named_node3d_recursive(search_root, "turret", false)
+	if _turret_node == null:
+		_turret_node = _find_named_node3d_recursive(search_root, "tower", false)
 
 	if _turret_node != null:
 		_turret_base_basis = _turret_node.transform.basis
