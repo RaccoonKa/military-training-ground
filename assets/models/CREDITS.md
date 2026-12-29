@@ -1,22 +1,28 @@
 # 3D Models Credits & Licenses
 
-Список 3D-моделей (`.glb` / `.gltf`), размещённых в `res://assets/models/`.
+Список 3D-моделей (`.glb`), структурированных по категориям в `res://assets/models/`.
 
-## Бюджет полигонажа (слабые учебные ПК, Compatibility / OpenGL 3.3)
-- Солдаты и инженерные пропы (мины, проволока): ориентир **~500–5 000 треугольников** (не более ~10 000).
-- Техника (БТР, БМП): ориентир **~10 000–25 000 треугольников** (не более ~35 000).
-- Стараться не добавлять одиночные `.glb` тяжелее **25 МБ**.
-
-## Подключение модели
-1. Поместите `.glb` в `res://assets/models/` (имя файла в `snake_case`, например `soldier.glb`, `btr.glb`, `bmp.glb`, `barbed_wire.glb`, `mine.glb`).
-2. Откройте соответствующую сцену-обёртку (`scenes/units/*.tscn` или `scenes/props/*.tscn`) и назначьте модель в поле `model_scene`.
-3. Масштаб (`model_fit_axis`, `model_target_size`) и выравнивание по земле (`min_y = 0`) уже преднастроены; при необходимости поверните модель по оси `Y` через `model_yaw_offset_deg`, чтобы «нос» смотрел вдоль `-Z`.
+## Структура папок
+- `soldiers/soldier/` — пехота
+- `drones/recon_drone/` — разведывательный БПЛА-наблюдатель
+- `apc/` — бронетранспортёры и БРДМ (`btr_80a/`, `btr_50pk/`, `btr_152/`, `brdm_2/`)
+- `ifv/` — боевые машины пехоты (`bmp_2/`, `bmp_3/`, `bradley/`, `marder/`)
+- `tanks/` — основные боевые танки (`t72/`, `abrams/`, `leopard/`)
 
 ## Учёт авторов и лицензий
 
-| Файл | Автор | Источник (URL) | Лицензия | Треугольники | Примечания |
+| Файл | Автор | Источник | Лицензия | Треугольники | Примечания |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `soldier.glb` | Sketchfab community | Sketchfab | CC | ~3 092 | Подключён в `scenes/units/soldier.tscn` (`Armature|Standing`, рост `1.85 м`) |
-| `t-72.glb` | Sketchfab community | Sketchfab | CC | ~2 500 (LOD0) | Подключён в `scenes/units/tank.tscn` (Танк Т-72Б, отдельная башня `Turret`, `LOD1`/`LOD2` скрыты) |
-| `strike_fighters_apcifv_pack.glb` | Sketchfab community | Sketchfab | CC | ~1 300–1 450 на ед. | Используется в `btr.tscn` (`BTR-80A`, `BTR-50PK`, `BTR-152`, `BRDM`) и `bmp.tscn` (`BMP-2`, `BMP-3`) |
-| `drone.glb` | Sketchfab community | Sketchfab | CC | ~37 216 | Разведывательный БПЛА-наблюдатель в `scenes/props/observer_drone.tscn` (анимация вращения лопастей `Vole stationnaire`, размах `1.5 м`) |
+| `soldiers/soldier/soldier.glb` | Sketchfab community | Sketchfab | CC | ~3 092 | Пехота (`scenes/units/soldier.tscn`) |
+| `drones/recon_drone/drone.glb` | Sketchfab community | Sketchfab | CC | ~37 216 | Разведывательный БПЛА (`scenes/props/observer_drone.tscn`) |
+| `apc/btr_80a/btr_80a.glb` | Sketchfab community | Sketchfab | CC | ~1 425 | БТР-80А, отдельная башня `turret` |
+| `apc/btr_50pk/btr_50pk.glb` | Sketchfab community | Sketchfab | CC | ~565 | БТР-50ПК |
+| `apc/btr_152/btr_152.glb` | Sketchfab community | Sketchfab | CC | ~896 | БТР-152 |
+| `apc/brdm_2/brdm_2.glb` | Sketchfab community | Sketchfab | CC | ~616 | БРДМ-2 |
+| `ifv/bmp_2/bmp_2.glb` | Sketchfab community | Sketchfab | CC | ~1 298 | БМП-2, отдельная башня `turret` |
+| `ifv/bmp_3/bmp_3.glb` | Sketchfab community | Sketchfab | CC | ~1 450 | БМП-3, отдельная башня `turret` |
+| `ifv/bradley/bradley.glb` | Sketchfab community | Sketchfab | CC | ~16 591 | БМП M2A3 Bradley (текстуры сжаты до 1920 px), башня `Bredley_Tower` |
+| `ifv/marder/marder_1a3.glb` | Sketchfab community | Sketchfab | CC | ~15 933 | БМП Marder 1A3, башня `turret` |
+| `tanks/t72/t-72.glb` | Sketchfab community | Sketchfab | CC | ~2 500 (LOD0) | Танк Т-72Б, башня `Turret` |
+| `tanks/abrams/abrams.glb` | Sketchfab community | Sketchfab | CC | ~15 586 | Танк M1A2 Abrams (текстуры сжаты до 1920 px), башня `Abrams_Tower` |
+| `tanks/leopard/leopard.glb` | Sketchfab community | Sketchfab | CC | ~15 099 | Танк Leopard 2, башня `Body 2` |
